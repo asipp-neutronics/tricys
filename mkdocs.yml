@@ -80,6 +80,7 @@ plugins:
             # “入门指南”的子项
             '快速开始': 'Quick Start'
             '从 1.0 升级到 2.0': 'Upgrading from 1.0 to 2.0'
+            '本地开发环境（FESTIM）': 'Local Development Environment (FESTIM)'
             '模型概述': 'Model Overview'
             '基础仿真（TRICYS BASIC）': 'Basic Simulation (TRICYS BASIC)'
             '自动分析（TRICYS ANALYSIS)': 'Automated Analysis (TRICYS ANALYSIS)'
@@ -131,6 +132,7 @@ nav:
   - '入门指南':
     - '快速开始': 'guides/quickstart.md'
     - '从 1.0 升级到 2.0': 'guides/migration_v1_to_v2.md'
+    - '本地开发环境（FESTIM）': 'guides/local_dev_env.md'
     - '模型概述':
       - '氚燃料循环0维系统模型': 'guides/models/cycle.md'
     - '基础仿真（TRICYS BASIC）': 
