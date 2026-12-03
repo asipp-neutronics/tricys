@@ -41,13 +41,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
-      - name: Sync tricys_goview branch
+      - name: Init build-required submodules & sync tricys_goview branch
         run: |
-          git submodule sync --recursive
-          git submodule update --init --recursive
+          git submodule sync -- tricys_backend tricys_visual tricys_goview
+          git submodule update --init --recursive -- tricys_backend tricys_visual tricys_goview
           git -C tricys_goview fetch origin ${TRICYS_GOVIEW_BRANCH}
           if git -C tricys_goview rev-parse --verify ${TRICYS_GOVIEW_BRANCH} >/dev/null 2>&1; then
             git -C tricys_goview checkout ${TRICYS_GOVIEW_BRANCH}
