@@ -102,16 +102,24 @@ class SafetyAuditorPlugin(PostprocessPlugin):
         return auditor_enabled or bool(rules)
 
     def run(self, context: PipelineContext) -> None:
-        if not context.results_store_path or not os.path.exists(
-            context.results_store_path
-        ):
+        has_store = bool(
+            context.results_store_path and os.path.exists(context.results_store_path)
+        )
+        online_res = context.get_metadata("online_cosim_result")
+        has_online_audit = bool(
+            isinstance(online_res, dict)
+            and isinstance(online_res.get("online_audit_report"), dict)
+            and online_res["online_audit_report"].get("status") == "success"
+        )
+        if not has_store and not has_online_audit:
             logger.warning(
                 "SafetyAuditorPlugin: No result store available for safety auditing"
             )
             return
 
         self._run_mass_balance_audit(context)
-        self._run_static_alarm_checks(context)
+        if has_store:
+            self._run_static_alarm_checks(context)
 
     def _run_mass_balance_audit(self, context: PipelineContext) -> None:
         auditor_cfg_raw = self._resolve_auditor_config(context)
@@ -122,15 +130,33 @@ class SafetyAuditorPlugin(PostprocessPlugin):
 
         logger.info("SafetyAuditorPlugin: Running mass balance conservation audit...")
         try:
-            auditor_cfg = parse_auditor_config(
-                {"auditor": auditor_cfg_raw}
-                if "auditor" not in auditor_cfg_raw
-                else auditor_cfg_raw
+            online_res = context.get_metadata("online_cosim_result")
+            online_report = (
+                online_res.get("online_audit_report")
+                if isinstance(online_res, dict)
+                else None
             )
-            audit_result = perform_offline_audit(
-                context.results_store_path, auditor_cfg
-            )
+            if (
+                isinstance(online_report, dict)
+                and online_report.get("status") == "success"
+            ):
+                audit_result = dict(online_report)
+                logger.info(
+                    "SafetyAuditorPlugin: Using authoritative OnlineGlobalAuditor report "
+                    f"(FMU={audit_result.get('fmu_final_inventory', 0.0):.4f} g, "
+                    f"Processor={audit_result.get('processor_final_inventory', 0.0):.4f} g)."
+                )
+            else:
+                auditor_cfg = parse_auditor_config(
+                    {"auditor": auditor_cfg_raw}
+                    if "auditor" not in auditor_cfg_raw
+                    else auditor_cfg_raw
+                )
+                audit_result = perform_offline_audit(
+                    context.results_store_path, auditor_cfg
+                )
 
+            os.makedirs(context.results_dir, exist_ok=True)
             report_path = os.path.join(context.results_dir, "auditor_report.json")
             with open(report_path, "w", encoding="utf-8") as f:
                 json.dump(audit_result, f, indent=4)

@@ -24,3 +24,10 @@ tricys_goview/.env.local
 docker/omlibrary/
 site/
 site_v2/
+tricys_benchmarks/
+cfedr/
+test_example/
+docs/
+docs_v2/
+temp/
+tricys/example/example_data/v1_examples_legacy/analysis/

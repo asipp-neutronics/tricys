@@ -34,8 +34,9 @@ DEFAULT_BIP_KIJ = {}  # Empty = use 0 for all pairs
 
 def setup_runtime():
     """Configure pythonnet for CoreCLR."""
-    from pythonnet import set_runtime
     from clr_loader import get_coreclr
+    from pythonnet import set_runtime
+
     rt = get_coreclr(dotnet_root=DOTNET_ROOT)
     set_runtime(rt)
 
@@ -51,6 +52,7 @@ def configure_srk_bip(sim, bip_overrides=None):
         Number of BIP pairs set
     """
     import clr
+
     sys.path.append(DWSIM_DIR)
     clr.AddReference("DWSIM.Thermodynamics")
 
@@ -71,12 +73,6 @@ def configure_srk_bip(sim, bip_overrides=None):
     m_pr = pp.GetType().GetField("m_pr").GetValue(pp)
     ip = m_pr.InteractionParameters
 
-    # Map from Aspen compound names to DWSIM names
-    aspen_to_dwsim = {
-        "H2": "Hydrogen", "HD": "HD", "D2": "Deuterium",
-        "HT": "HT", "DT": "DT", "T2": "Tritium",
-    }
-
     pair_count = 0
     for i, c1 in enumerate(DWSIM_COMPOUNDS):
         for j, c2 in enumerate(DWSIM_COMPOUNDS):
@@ -87,8 +83,10 @@ def configure_srk_bip(sim, bip_overrides=None):
 
             # Check overrides from aspen_params.json
             if bip_overrides:
-                for aspen_key in [f"{_get_aspen_name(c1)}/{_get_aspen_name(c2)}",
-                                  f"{_get_aspen_name(c2)}/{_get_aspen_name(c1)}"]:
+                for aspen_key in [
+                    f"{_get_aspen_name(c1)}/{_get_aspen_name(c2)}",
+                    f"{_get_aspen_name(c2)}/{_get_aspen_name(c1)}",
+                ]:
                     if aspen_key in bip_overrides:
                         pair_data = bip_overrides[aspen_key]
                         if "KAIJ" in pair_data and pair_data["KAIJ"] is not None:
@@ -111,7 +109,8 @@ def configure_srk_bip(sim, bip_overrides=None):
                 print(f"  BIP {c1}/{c2}: kij={kij_value}")
 
     print(
-        f"  Set {pair_count} BIP pairs (non-zero: {sum(1 for _ in _iter_nonzero_bip(ip))})")
+        f"  Set {pair_count} BIP pairs (non-zero: {sum(1 for _ in _iter_nonzero_bip(ip))})"
+    )
     return pair_count
 
 
@@ -143,8 +142,8 @@ def verify_vle(sim, interf):
 
     # K — between H2 Tb (20.3K) and D2 Tb (23.7K) at 1 atm
     m.SetTemperature(22.0)
-    m.SetPressure(101325.0)   # 1 atm
-    m.SetMolarFlow(1.0)       # mol/s
+    m.SetPressure(101325.0)  # 1 atm
+    m.SetMolarFlow(1.0)  # mol/s
     m.SetOverallCompoundMolarFlow("Hydrogen", 0.5)
     m.SetOverallCompoundMolarFlow("Deuterium", 0.5)
 
@@ -170,12 +169,11 @@ def verify_vle(sim, interf):
         vap_frac = vap_phase.Properties.molarfraction
 
         if liq_frac is None or vap_frac is None or liq_frac < 1e-6 or vap_frac < 1e-6:
-            print(f"  Single phase, cannot compute α")
+            print("  Single phase, cannot compute α")
             print("  VLE flash completed, accepting as pass")
             return True
 
-        print(
-            f"  Liquid fraction={liq_frac:.4f}, Vapor fraction={vap_frac:.4f}")
+        print(f"  Liquid fraction={liq_frac:.4f}, Vapor fraction={vap_frac:.4f}")
 
         x_h2 = liq_phase.Compounds["Hydrogen"].MoleFraction
         x_d2 = liq_phase.Compounds["Deuterium"].MoleFraction
@@ -189,14 +187,13 @@ def verify_vle(sim, interf):
             alpha = (y_h2 / x_h2) / (y_d2 / x_d2)
             print(f"  Relative volatility α(H2/D2) = {alpha:.3f}")
             if 1.2 <= alpha <= 3.0:
-                print(f"  ✅ α in reasonable range [1.2, 3.0]")
+                print("  ✅ α in reasonable range [1.2, 3.0]")
                 if 1.5 <= alpha <= 2.5:
-                    print(f"  ✅ α in literature range [1.5, 2.5]")
+                    print("  ✅ α in literature range [1.5, 2.5]")
                 else:
-                    print(
-                        f"  ⚠ α slightly outside [1.5, 2.5]; acceptable with kij=0")
+                    print("  ⚠ α slightly outside [1.5, 2.5]; acceptable with kij=0")
             else:
-                print(f"  ❌ α outside reasonable range")
+                print("  ❌ α outside reasonable range")
                 return False
             return True
         else:
@@ -242,6 +239,36 @@ DEFAULT_COLUMNS = {
 }
 
 
+def apply_column_spec(spec_obj, spec_tuple, spec_type_enum):
+    """Apply a column condenser/reboiler specification using explicit DWSIM SpecType enums.
+
+    Avoids the DWSIM 9.x ``SetCondenserSpec('R', ...)`` pitfall where string shorthand
+    silently binds to ``Heat_Duty`` instead of ``Stream_Ratio``.
+    """
+    spec_key, spec_val, spec_unit = spec_tuple[0], float(spec_tuple[1]), spec_tuple[2]
+    key_norm = str(spec_key).strip().upper()
+    spec_map = {
+        "R": spec_type_enum.Stream_Ratio,
+        "RR": spec_type_enum.Stream_Ratio,
+        "STREAM_RATIO": spec_type_enum.Stream_Ratio,
+        "REFLUX_RATIO": spec_type_enum.Stream_Ratio,
+        "B": spec_type_enum.Product_Molar_Flow_Rate,
+        "D": spec_type_enum.Product_Molar_Flow_Rate,
+        "PRODUCT_MOLAR_FLOW_RATE": spec_type_enum.Product_Molar_Flow_Rate,
+        "Q": spec_type_enum.Heat_Duty,
+        "HEAT_DUTY": spec_type_enum.Heat_Duty,
+        "T": spec_type_enum.Temperature,
+        "TEMPERATURE": spec_type_enum.Temperature,
+    }
+    if key_norm not in spec_map:
+        raise ValueError(f"Unsupported DWSIM column spec key: {spec_key!r}")
+
+    spec_obj.SType = spec_map[key_norm]
+    spec_obj.SpecValue = spec_val
+    if spec_unit and spec_map[key_norm] != spec_type_enum.Stream_Ratio:
+        spec_obj.SpecUnit = spec_unit
+
+
 def build_three_towers(sim, column_overrides=None):
     """Build the three-column distillation flowsheet.
 
@@ -259,6 +286,7 @@ def build_three_towers(sim, column_overrides=None):
         dict of created objects {"columns": {...}, "streams": {...}}
     """
     from DWSIM.Interfaces.Enums.GraphicObjects import ObjectType
+    from DWSIM.UnitOperations.UnitOperations.Auxiliary.SepOps import ColumnSpec
 
     col_configs = dict(DEFAULT_COLUMNS)
     if column_overrides:
@@ -274,12 +302,12 @@ def build_three_towers(sim, column_overrides=None):
     # Create material streams
     stream_defs = {
         "FROMTEP": (50, 200, 22.0, 101325.0, 1.0),
-        "S4":      (x_offset + 150, 50, None, None, None),
+        "S4": (x_offset + 150, 50, None, None, None),
         "S_CD1_BOTT": (x_offset + 150, 350, None, None, None),
-        "S16":     (2 * x_offset + 150, 50, None, None, None),
+        "S16": (2 * x_offset + 150, 50, None, None, None),
         "S_CD2_BOTT": (2 * x_offset + 150, 350, None, None, None),
         "S_CD3_DIST": (3 * x_offset + 150, 50, None, None, None),
-        "S17":     (3 * x_offset + 150, 350, None, None, None),
+        "S17": (3 * x_offset + 150, 350, None, None, None),
     }
 
     for name, (x, y, T, P, F) in stream_defs.items():
@@ -304,10 +332,8 @@ def build_three_towers(sim, column_overrides=None):
     for col_name in col_names_ordered:
         i = col_names_ordered.index(col_name)
         x = (i + 1) * x_offset
-        qc = sim.AddObject(ObjectType.EnergyStream, x +
-                           100, 30, f"QC_{col_name}")
-        qr = sim.AddObject(ObjectType.EnergyStream, x +
-                           100, 370, f"QR_{col_name}")
+        qc = sim.AddObject(ObjectType.EnergyStream, x + 100, 30, f"QC_{col_name}")
+        qr = sim.AddObject(ObjectType.EnergyStream, x + 100, 370, f"QR_{col_name}")
         energy_streams[f"QC_{col_name}"] = qc.GetAsObject()
         energy_streams[f"QR_{col_name}"] = qr.GetAsObject()
 
@@ -327,57 +353,64 @@ def build_three_towers(sim, column_overrides=None):
         dc_obj.InternalLoopTolerance = 0.001
         dc_obj.MaxIterations = 200
 
-        # Set condenser spec
-        cs = cfg["condenser_spec"]
-        dc_obj.SetCondenserSpec(cs[0], cs[1], cs[2], cs[3])
-
-        # Set reboiler spec
-        rs = cfg["reboiler_spec"]
-        dc_obj.SetReboilerSpec(rs[0], rs[1], rs[2], rs[3])
+        # Set condenser & reboiler specs using explicit ColumnSpec.SpecType enum
+        # (prevents DWSIM 9.x SetCondenserSpec('R', ...) from mis-binding as Heat_Duty)
+        apply_column_spec(dc_obj.Specs["C"], cfg["condenser_spec"], ColumnSpec.SpecType)
+        apply_column_spec(dc_obj.Specs["R"], cfg["reboiler_spec"], ColumnSpec.SpecType)
 
         objects["columns"][col_name] = dc_obj
-        print(f"  {col_name}: {cfg['stage_count']} stages, feed@{cfg['feed_stage']}, "
-              f"P={cfg['pressure']:.0f} Pa")
+        print(
+            f"  {col_name}: {cfg['stage_count']} stages, feed@{cfg['feed_stage']}, "
+            f"P={cfg['pressure']:.0f} Pa"
+        )
 
     # Connect streams to columns
     # CD1: feed=FROMTEP, distillate=S4, bottoms=S_CD1_BOTT
-    objects["columns"]["CD1"].ConnectFeed(objects["streams"]["FROMTEP"],
-                                          col_configs["CD1"]["feed_stage"])
+    objects["columns"]["CD1"].ConnectFeed(
+        objects["streams"]["FROMTEP"], col_configs["CD1"]["feed_stage"]
+    )
     objects["columns"]["CD1"].ConnectDistillate(objects["streams"]["S4"])
     objects["columns"]["CD1"].ConnectBottoms(objects["streams"]["S_CD1_BOTT"])
     objects["columns"]["CD1"].ConnectCondenserDuty(energy_streams["QC_CD1"])
     objects["columns"]["CD1"].ConnectReboilerDuty(energy_streams["QR_CD1"])
 
     # CD2: feed=S_CD1_BOTT, distillate=S16, bottoms=S_CD2_BOTT
-    objects["columns"]["CD2"].ConnectFeed(objects["streams"]["S_CD1_BOTT"],
-                                          col_configs["CD2"]["feed_stage"])
+    objects["columns"]["CD2"].ConnectFeed(
+        objects["streams"]["S_CD1_BOTT"], col_configs["CD2"]["feed_stage"]
+    )
     objects["columns"]["CD2"].ConnectDistillate(objects["streams"]["S16"])
     objects["columns"]["CD2"].ConnectBottoms(objects["streams"]["S_CD2_BOTT"])
     objects["columns"]["CD2"].ConnectCondenserDuty(energy_streams["QC_CD2"])
     objects["columns"]["CD2"].ConnectReboilerDuty(energy_streams["QR_CD2"])
 
     # CD3: feed=S_CD2_BOTT, distillate=S_CD3_DIST, bottoms=S17
-    objects["columns"]["CD3"].ConnectFeed(objects["streams"]["S_CD2_BOTT"],
-                                          col_configs["CD3"]["feed_stage"])
-    objects["columns"]["CD3"].ConnectDistillate(
-        objects["streams"]["S_CD3_DIST"])
+    objects["columns"]["CD3"].ConnectFeed(
+        objects["streams"]["S_CD2_BOTT"], col_configs["CD3"]["feed_stage"]
+    )
+    objects["columns"]["CD3"].ConnectDistillate(objects["streams"]["S_CD3_DIST"])
     objects["columns"]["CD3"].ConnectBottoms(objects["streams"]["S17"])
     objects["columns"]["CD3"].ConnectCondenserDuty(energy_streams["QC_CD3"])
     objects["columns"]["CD3"].ConnectReboilerDuty(energy_streams["QR_CD3"])
 
-    print(f"\n  Topology: FROMTEP→CD1→S4(WDS) + →CD2→S16(SDSD2) + →CD3→S17(SDST2)")
+    print("\n  Topology: FROMTEP→CD1→S4(WDS) + →CD2→S16(SDSD2) + →CD3→S17(SDST2)")
     return objects
 
 
 def main():
     import argparse
-    parser = argparse.ArgumentParser(
-        description="Build DWSIM three-tower flowsheet")
+
+    parser = argparse.ArgumentParser(description="Build DWSIM three-tower flowsheet")
     parser.add_argument("--params", help="Path to aspen_params.json")
-    parser.add_argument("--output", help="Output .dwxmz flowsheet path",
-                        default="example/example_dwsim/T2_Threetowers4.dwxmz")
-    parser.add_argument("--verify-only", action="store_true",
-                        help="Only verify BIP + VLE, don't build columns")
+    parser.add_argument(
+        "--output",
+        help="Output .dwxmz flowsheet path",
+        default="example/example_dwsim/T2_Threetowers4.dwxmz",
+    )
+    parser.add_argument(
+        "--verify-only",
+        action="store_true",
+        help="Only verify BIP + VLE, don't build columns",
+    )
     args = parser.parse_args()
 
     print(f"DWSIM_DIR  = {DWSIM_DIR}")
@@ -388,6 +421,7 @@ def main():
 
     setup_runtime()
     import clr
+
     sys.path.append(DWSIM_DIR)
     clr.AddReference("DWSIM.Automation")
     clr.AddReference("DWSIM.Interfaces")
@@ -397,7 +431,7 @@ def main():
     # Import compound registration from sibling module
     script_dir = os.path.dirname(os.path.abspath(__file__))
     sys.path.insert(0, script_dir)
-    from register_compounds import register_compounds, load_aspen_overrides
+    from register_compounds import register_compounds
 
     interf = Automation3()
     sim = interf.CreateFlowsheet()
@@ -441,7 +475,7 @@ def main():
     if args.params and os.path.exists(args.params):
         with open(args.params, "r") as f:
             column_overrides = json.load(f).get("columns", {})
-    objects = build_three_towers(sim, column_overrides)
+    build_three_towers(sim, column_overrides)
 
     # Step 6: Save flowsheet
     output_path = os.path.join(project_root, args.output)
@@ -449,7 +483,7 @@ def main():
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     interf.SaveFlowsheet2(sim, output_path)
     fsize = os.path.getsize(output_path)
-    print(f"\n=== Step 6: Save flowsheet ===")
+    print("\n=== Step 6: Save flowsheet ===")
     print(f"  Saved to {output_path} ({fsize} bytes)")
 
     # Step 7: Verify by reloading
@@ -472,7 +506,7 @@ def main():
         print(f"  ❌ Expected 3 columns, got {col_count}")
         passed = False
     else:
-        print(f"  ✅ 3 DistillationColumn objects")
+        print("  ✅ 3 DistillationColumn objects")
 
     if stream_count < 6:
         print(f"  ❌ Expected ≥6 material streams, got {stream_count}")

@@ -16,6 +16,8 @@ class AuditorState:
     time: float = 0.0
     initial_mass: float = 0.0
     current_mass: float = 0.0
+    fmu_inventory: float = 0.0
+    processor_inventory: float = 0.0
     cumulative_sources: float = 0.0
     cumulative_leak: float = 0.0
     cumulative_burn: float = 0.0
@@ -251,6 +253,8 @@ class OnlineGlobalAuditor:
                 "changes only. Verify the inventory patterns if this is unexpected."
             )
 
+        self.state.fmu_inventory = total_fmu
+        self.state.processor_inventory = processor_inventory
         self.state.current_mass = current_mass
         self.state.initial_mass = current_mass
         self.state.time = 0.0
@@ -341,7 +345,9 @@ class OnlineGlobalAuditor:
         current_inventory = self._sum_bindings(
             oms_runtime, system_name, self.inv_bindings
         )
-        self.state.current_mass = current_inventory + processor_inventory
+        self.state.fmu_inventory = current_inventory
+        self.state.processor_inventory = float(processor_inventory)
+        self.state.current_mass = current_inventory + float(processor_inventory)
         self.state.time += dt
 
         # Read exact cumulative variables directly
@@ -369,6 +375,13 @@ class OnlineGlobalAuditor:
             - total_leak
             - total_burn
             - total_decay
+        )
+        self._last_totals = (
+            total_sources,
+            total_leak,
+            total_burn,
+            total_decay,
+            expected_mass,
         )
         self.state.mass_error = self.state.current_mass - expected_mass
 
@@ -414,3 +427,71 @@ class OnlineGlobalAuditor:
             raise RuntimeError(
                 f"Global mass balance error ({self.state.mass_error:.4f} g) exceeds safety threshold of {self.config.kill_threshold_g:.1f} g. Simulation terminated."
             )
+
+    def to_report_dict(self) -> dict[str, Any]:
+        """Serialize the latest online audit state into a standard auditor_report dict.
+
+        Preserves external processor inventory (e.g. FESTIM divertor retention) and
+        decay contributions so SafetyAuditorPlugin reports the true closed-loop balance.
+        """
+        if not self._initialized:
+            return {
+                "status": "uninitialized",
+                "configured": bool(self.config.enabled),
+                "source": "online_global_auditor",
+            }
+
+        if hasattr(self, "_last_totals"):
+            total_sources, total_leak, total_burn, total_decay, expected_mass = (
+                self._last_totals
+            )
+        else:
+            total_sources = self.state.cumulative_sources
+            total_leak = self.state.cumulative_leak
+            total_burn = self.state.cumulative_burn
+            total_decay = self.state.cumulative_decay
+            expected_mass = (
+                self.state.initial_mass
+                + total_sources
+                - total_leak
+                - total_burn
+                - total_decay
+            )
+
+        return {
+            "status": "success",
+            "configured": True,
+            "source": "online_global_auditor",
+            "warn_threshold_g": float(self.config.warn_threshold_g),
+            "kill_threshold_g": float(self.config.kill_threshold_g),
+            "final_time": float(self.state.time),
+            "initial_inventory": float(self.state.initial_mass),
+            "final_inventory": float(self.state.current_mass),
+            "fmu_final_inventory": float(self.state.fmu_inventory),
+            "processor_final_inventory": float(self.state.processor_inventory),
+            "cumulative_sources": float(total_sources),
+            "cumulative_leak": float(total_leak),
+            "cumulative_burn": float(total_burn),
+            "cumulative_decay": float(total_decay),
+            "expected_final_mass": float(expected_mass),
+            "mass_balance_error": float(self.state.mass_error),
+            "discovered_inventory_vars": [
+                f"{comp}.{var}" for comp, var in self.inv_bindings
+            ],
+            "discovered_source_vars": [
+                f"{comp}.{var}"
+                for comp, var in (self.src_bindings + self.cum_src_bindings)
+            ],
+            "discovered_leak_vars": [
+                f"{comp}.{var}"
+                for comp, var in (self.leak_bindings + self.cum_leak_bindings)
+            ],
+            "discovered_burn_vars": [
+                f"{comp}.{var}"
+                for comp, var in (self.burn_bindings + self.cum_burn_bindings)
+            ],
+            "discovered_decay_vars": [
+                f"{comp}.{var}"
+                for comp, var in (self.decay_bindings + self.cum_decay_bindings)
+            ],
+        }

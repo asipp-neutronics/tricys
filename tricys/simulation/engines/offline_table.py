@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 from typing import Optional, Tuple
 
+import numpy as np
 import pandas as pd
 
 from tricys.core.interceptor import integrate_interceptor_model
@@ -28,6 +29,68 @@ from tricys.workflow.context import PipelineContext
 from tricys.workflow.registry import register_simulation_engine
 
 logger = logging.getLogger(__name__)
+
+
+def clean_monotonic_time_series(
+    df: pd.DataFrame,
+    time_col: str = "time",
+    min_dt: float = 1e-6,
+) -> pd.DataFrame:
+    """Clean a simulation time-series DataFrame for strict monotonicity.
+
+    OpenModelica event transitions (e.g. ``Pulse`` edges) can emit pairs of
+    timestamps separated by ~1e-15 to ~1e-9 that survive exact ``drop_duplicates``
+    and cause Modelica ``CombiTimeTable`` to freeze or fail. This helper drops
+    non-finite timestamps, sorts stably by time, and collapses any consecutive
+    rows separated by ``<= min_dt`` while retaining the post-event (last) row.
+    """
+    if df.empty or time_col not in df.columns:
+        return df.copy()
+
+    cleaned = df.copy()
+    time_vals = pd.to_numeric(cleaned[time_col], errors="coerce")
+    cleaned = cleaned.loc[np.isfinite(time_vals.to_numpy(dtype=float))].copy()
+    if cleaned.empty:
+        return cleaned
+
+    cleaned = cleaned.sort_values(by=time_col, kind="mergesort").reset_index(drop=True)
+    times = cleaned[time_col].to_numpy(dtype=float)
+    if len(times) <= 1:
+        return cleaned
+
+    keep_mask = np.ones(len(times), dtype=bool)
+    keep_mask[:-1] = np.diff(times) > float(min_dt)
+    return cleaned.loc[keep_mask].reset_index(drop=True)
+
+
+def sanitize_cosim_table_csv(csv_path: str, min_dt: float = 1e-6) -> None:
+    """Ensure a headerless numeric CombiTimeTable CSV has strictly increasing time."""
+    if not os.path.exists(csv_path):
+        return
+    try:
+        with open(csv_path, "r", encoding="utf-8") as f:
+            first_line = f.readline().strip()
+        if not first_line or first_line.startswith("#"):
+            return
+        # Only sanitize pure numeric headerless tables (skip CSVs with text headers)
+        first_token = first_line.split(",")[0].strip()
+        float(first_token)
+    except (ValueError, OSError):
+        return
+
+    try:
+        df = pd.read_csv(csv_path, header=None)
+        if df.empty or df.shape[1] < 1:
+            return
+        cleaned = clean_monotonic_time_series(df, time_col=0, min_dt=min_dt)
+        if len(cleaned) != len(df):
+            logger.info(
+                f"Sanitized CombiTimeTable CSV '{csv_path}': "
+                f"removed {len(df) - len(cleaned)} near-duplicate time row(s)."
+            )
+            cleaned.to_csv(csv_path, index=False, header=False)
+    except Exception as e:
+        logger.warning(f"Failed to sanitize CombiTimeTable CSV '{csv_path}': {e}")
 
 
 def run_co_simulation_job(config: dict, job_params: dict, job_id: int = 0) -> str:
@@ -162,11 +225,11 @@ def run_co_simulation_job(config: dict, job_params: dict, job_id: int = 0) -> st
         )
         mod.simulate(resultfile=Path(primary_result_filename).as_posix())
 
+        min_dt = float(co_sim_config.get("min_dt", 1e-6))
         if os.path.exists(primary_result_filename):
             try:
                 df = pd.read_csv(primary_result_filename)
-                df.drop_duplicates(subset=["time"], keep="last", inplace=True)
-                df.dropna(subset=["time"], inplace=True)
+                df = clean_monotonic_time_series(df, time_col="time", min_dt=min_dt)
                 df.to_csv(primary_result_filename, index=False)
             except Exception as e:
                 logger.warning(f"Failed to clean primary result file: {e}")
@@ -217,6 +280,8 @@ def run_co_simulation_job(config: dict, job_params: dict, job_id: int = 0) -> st
                 raise FileNotFoundError(
                     f"Co-simulation handler did not create output CSV: {co_sim_output_filename}"
                 )
+
+            sanitize_cosim_table_csv(co_sim_output_filename, min_dt=min_dt)
 
             interception_config = {
                 "submodel_name": handler_config["submodel_name"],
@@ -286,8 +351,7 @@ def run_co_simulation_job(config: dict, job_params: dict, job_id: int = 0) -> st
         if os.path.exists(default_result_path):
             try:
                 df = pd.read_csv(default_result_path)
-                df.drop_duplicates(subset=["time"], keep="last", inplace=True)
-                df.dropna(subset=["time"], inplace=True)
+                df = clean_monotonic_time_series(df, time_col="time")
                 df.to_csv(default_result_path, index=False)
             except Exception:
                 pass

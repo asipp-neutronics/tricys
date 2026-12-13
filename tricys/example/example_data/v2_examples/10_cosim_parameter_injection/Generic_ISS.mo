@@ -7,6 +7,7 @@ package Generic_ISS
   // ========================================================================
 
   model Column_0D_6 "6-组分高保真精馏塔 0-D 动态代理单元"
+    outer parameter Real time_scale "Time-base factor: 1 = hour-based axis, 3600 = second-based axis";
     // 端口定义 (6 维分子质量流量 g/h)
     Modelica.Blocks.Interfaces.RealInput feed[6] "进料质量流率 (g/h)"
       annotation(Placement(transformation(extent={{-120,-10},{-100,10}})));
@@ -38,8 +39,8 @@ package Generic_ISS
 
   equation
     for i in 1:6 loop
-      // 1. 动态质量守恒：流入 - 流出 = 滞留量导数
-      der(I[i]) = feed[i] - outflow[i];
+      // 1. 动态质量守恒：流入 - 流出 = 滞留量导数 (匹配全厂 time_scale 时间轴)
+      der(I[i]) = (feed[i] - outflow[i]) / time_scale;
 
       // 2. 一阶水力学滞后
       outflow[i] = I[i] / max(tau, 1e-4);
@@ -60,6 +61,7 @@ package Generic_ISS
 
 
   model Equilibrator_0D_6 "6-组分催化同位素交换平衡反应器"
+    outer parameter Real time_scale "Time-base factor: 1 = hour-based axis, 3600 = second-based axis";
     // 分子摩尔质量 (g/mol): [H2, HD, HT, D2, DT, T2]
     final parameter Real MW_T = 3.016049;
     final parameter Real MW[6] = {2.01588, 3.02204, 4.02399, 4.02820, 5.03015, 6.03210};
@@ -80,9 +82,9 @@ package Generic_ISS
     Real n_out_tot "输出总分子摩尔流率 (mol/h)";
 
   equation
-    // 1. 动态持液滞留
+    // 1. 动态持液滞留 (匹配全厂 time_scale 时间轴)
     for i in 1:6 loop
-      der(I[i]) = feed[i] - flow_hold[i];
+      der(I[i]) = (feed[i] - flow_hold[i]) / time_scale;
       flow_hold[i] = I[i] / max(tau, 1e-4);
       n_in[i] = flow_hold[i] / MW[i];
     end for;

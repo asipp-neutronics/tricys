@@ -15,8 +15,6 @@ from __future__ import annotations
 import logging
 import os
 import sys
-import time
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import numpy as np
@@ -74,11 +72,67 @@ class DwsimEnhanced:
 
         self._init_dwsim(dwsim_dir)
 
+    # Canonical short-name -> DWSIM compound name candidates
+    _COMPOUND_ALIASES: Dict[str, tuple[str, ...]] = {
+        "H2": ("Hydrogen", "H2"),
+        "HD": ("HD",),
+        "D2": ("Deuterium", "D2"),
+        "HT": ("HT",),
+        "DT": ("DT",),
+        "T2": ("Tritium", "T2"),
+    }
+
+    @staticmethod
+    def _ensure_coreclr_runtime() -> None:
+        """Initialize .NET CoreCLR for pythonnet on Linux/macOS when available."""
+        try:
+            import pythonnet  # type: ignore
+
+            if getattr(pythonnet, "_LOADED", False):
+                return
+            dotnet_root = os.environ.get("DOTNET_ROOT")
+            if not dotnet_root:
+                for candidate in ("/usr/lib/dotnet", "/usr/share/dotnet"):
+                    if os.path.isdir(candidate):
+                        dotnet_root = candidate
+                        break
+            if dotnet_root and os.path.isdir(dotnet_root):
+                from clr_loader import get_coreclr  # type: ignore
+
+                pythonnet.set_runtime(get_coreclr(dotnet_root=dotnet_root))
+        except Exception as exc:
+            logger.debug(
+                f"CoreCLR pre-init skipped ({exc}); using default pythonnet runtime."
+            )
+
+    def _get_stream_object(self, stream_name: str) -> Any:
+        """Fetch a DWSIM MaterialStream object by name from the active flowsheet."""
+        if self.sim is None:
+            return None
+        obj = self.sim.GetFlowsheetSimulationObject(stream_name)
+        if obj is not None and hasattr(obj, "GetAsObject"):
+            return obj.GetAsObject()
+        return obj
+
+    def _resolve_compound_name(self, stream_obj: Any, short_name: str) -> str:
+        """Resolve short isotope key ('H2'..'T2') to the compound name registered in DWSIM."""
+        candidates = self._COMPOUND_ALIASES.get(short_name, (short_name,))
+        try:
+            compounds = stream_obj.Phases[0].Compounds
+            for cand in candidates:
+                if compounds.ContainsKey(cand):
+                    return cand
+        except Exception:
+            pass
+        return candidates[0]
+
     def _init_dwsim(self, dwsim_dir: Optional[str]) -> None:
         """Attempts to initialize DWSIM via pythonnet; falls back if unavailable."""
         search_dirs = [
             dwsim_dir,
+            os.environ.get("DWSIM_DIR"),
             os.environ.get("DWSIM_PATH"),
+            "/usr/local/lib/dwsim",
             "/opt/dwsim",
             "/usr/lib/dwsim",
             r"C:\Users\Administrator\AppData\Local\DWSIM",
@@ -96,13 +150,19 @@ class DwsimEnhanced:
                 break
 
         try:
+            self._ensure_coreclr_runtime()
             import clr  # pythonnet
 
             if active_dir:
-                sys.path.append(active_dir)
+                if active_dir not in sys.path:
+                    sys.path.append(active_dir)
                 clr.AddReference(os.path.join(active_dir, "DWSIM.Automation.dll"))
                 clr.AddReference(os.path.join(active_dir, "DWSIM.Interfaces.dll"))
-                clr.AddReference(os.path.join(active_dir, "DWSIM.GlobalSettings.dll"))
+                global_settings_dll = os.path.join(
+                    active_dir, "DWSIM.GlobalSettings.dll"
+                )
+                if os.path.exists(global_settings_dll):
+                    clr.AddReference(global_settings_dll)
             else:
                 clr.AddReference("DWSIM.Automation")
                 clr.AddReference("DWSIM.Interfaces")
@@ -131,31 +191,37 @@ class DwsimEnhanced:
             self.is_fallback = True
 
     def set_composition(self, ratios: List[float]) -> None:
-        """Set 6-component isotopic composition and total molar flow.
+        """Set 6-component isotopic composition and total diatomic molar flow.
 
         Args:
-            ratios: [EH2, EHD, ED2, EHT, EDT, ET2, total_flow_mol_h]
+            ratios: [EH2, EHD, ED2, EHT, EDT, ET2, total_molecular_flow_mol_h]
         """
         self.current_ratios = list(ratios)
 
         if not self.is_fallback and self.sim is not None:
             try:
                 compounds = ["H2", "HD", "D2", "HT", "DT", "T2"]
-                total_flow_mol_s = ratios[6] / 3600.0  # convert mol/h to mol/s
+                total_flow_mol_s = max(0.0, float(ratios[6])) / 3600.0
+                stream_obj = self._get_stream_object(self.feed_stream)
+                if stream_obj is None:
+                    raise KeyError(
+                        f"Feed stream '{self.feed_stream}' not found in DWSIM flowsheet"
+                    )
 
-                # Update DWSIM feed stream molar composition and flow
+                stream_obj.SetMolarFlow(float(total_flow_mol_s))
                 for comp, frac in zip(compounds, ratios[:6]):
-                    try:
-                        self.interop.SetCompoundMolarFraction(
-                            self.sim, self.feed_stream, comp, float(frac)
+                    dwsim_comp = self._resolve_compound_name(stream_obj, comp)
+                    mol_flow_s = max(0.0, float(frac)) * total_flow_mol_s
+                    if hasattr(stream_obj, "SetOverallCompoundMolarFlow"):
+                        stream_obj.SetOverallCompoundMolarFlow(
+                            dwsim_comp, float(mol_flow_s)
                         )
-                    except Exception:
-                        pass
-                self.interop.SetMolarFlow(
-                    self.sim, self.feed_stream, float(total_flow_mol_s)
-                )
+                    else:
+                        stream_obj.Phases[0].Compounds[dwsim_comp].MoleFraction = float(
+                            max(0.0, float(frac))
+                        )
             except Exception as ex:
-                logger.debug(f"Failed setting DWSIM native stream values: {ex}")
+                logger.warning(f"Failed setting DWSIM native stream values: {ex}")
 
     def run_step(self) -> None:
         """Execute one simulation step/solve on the flowsheet."""
@@ -177,15 +243,33 @@ class DwsimEnhanced:
             try:
 
                 def extract_stream(stream_name: str) -> List[float]:
-                    # Read molar flows (mol/s -> mol/h)
+                    stream_obj = self._get_stream_object(stream_name)
+                    if stream_obj is None:
+                        raise KeyError(
+                            f"Output stream '{stream_name}' not found in DWSIM flowsheet"
+                        )
+                    overall = stream_obj.Phases[0]
+                    try:
+                        total_mol_s = float(stream_obj.GetMolarFlow())
+                    except Exception:
+                        total_mol_s = 0.0
+
                     compounds = ["H2", "HD", "D2", "HT", "DT", "T2"]
-                    flows = {}
+                    flows: Dict[str, float] = {}
                     for c in compounds:
+                        dwsim_comp = self._resolve_compound_name(stream_obj, c)
                         try:
-                            val = self.interop.GetCompoundMolarFlow(
-                                self.sim, stream_name, c
-                            )
-                            flows[c] = float(val) * 3600.0
+                            comp_obj = overall.Compounds[dwsim_comp]
+                            val = getattr(comp_obj, "MolarFlow", None)
+                            if val is not None and float(val) > 0.0:
+                                flows[c] = float(val) * 3600.0
+                            else:
+                                mf = getattr(comp_obj, "MoleFraction", None)
+                                flows[c] = (
+                                    float(mf) * total_mol_s * 3600.0
+                                    if mf is not None and total_mol_s > 0.0
+                                    else 0.0
+                                )
                         except Exception:
                             flows[c] = 0.0
 
@@ -276,6 +360,7 @@ def run_dwsim_simulation(
     stable_threshold: float = 1e-6,
     dwsim_dir: Optional[str] = None,
     feed_stream: str = "FROMTEP",
+    min_dt: float = 1e-6,
     **kwargs: Any,
 ) -> Dict[str, str]:
     """Runs a DWSIM process simulation based on OpenModelica macroscopic inputs.
@@ -324,10 +409,29 @@ def run_dwsim_simulation(
         time_step_h = time_step / 60.0
         n_delay_steps = int(retime / time_step)
 
+        # Collapse near-duplicate OpenModelica event timestamps (e.g. ~1e-15 to ~1e-9 apart at Pulse edges)
+        # so Modelica CombiTimeTable always receives strictly monotonic timestamps.
+        min_dt_val = float(min_dt)
+        df_input = (
+            df_input.dropna(subset=["time"])
+            .sort_values("time", kind="mergesort")
+            .reset_index(drop=True)
+        )
+        if len(df_input) > 1:
+            t_vals = df_input["time"].to_numpy(dtype=float)
+            keep_mask = np.ones(len(t_vals), dtype=bool)
+            keep_mask[:-1] = np.diff(t_vals) > min_dt_val
+            df_input = df_input.loc[keep_mask].reset_index(drop=True)
+
         # Filter down to communication time steps
         df_input = df_input[
-            (df_input["time"] / time_step_h).apply(lambda x: round(x, 9).is_integer())
+            (df_input["time"] / time_step_h).apply(lambda x: round(x, 6).is_integer())
         ].copy()
+        if len(df_input) > 1:
+            t_filt = df_input["time"].to_numpy(dtype=float)
+            keep_filt = np.ones(len(t_filt), dtype=bool)
+            keep_filt[:-1] = np.diff(t_filt) > min_dt_val
+            df_input = df_input.loc[keep_filt].reset_index(drop=True)
 
         # Target input ports: elemental mass flows (g/h)
         # Port order: [1] = T, [2] = D, [3] = H
@@ -363,10 +467,13 @@ def run_dwsim_simulation(
             time_min = time_val * 60.0
             m_t, m_d, m_h = dwsim.M_T, dwsim.M_D, dwsim.M_H
 
-            t_flow_mol = t_flow / m_t
-            d_flow_mol = d_flow / m_d
-            h_flow_mol = h_flow / m_h
-            total_flow = t_flow_mol + d_flow_mol + h_flow_mol
+            # Atomic molar flows (mol atoms/h)
+            t_atom_mol = max(0.0, float(t_flow)) / m_t
+            d_atom_mol = max(0.0, float(d_flow)) / m_d
+            h_atom_mol = max(0.0, float(h_flow)) / m_h
+            total_atom_mol = t_atom_mol + d_atom_mol + h_atom_mol
+            # Diatomic molecular flow rate (mol molecules/h): 2 atoms per H2/HD/D2/HT/DT/T2 molecule
+            total_flow = 0.5 * total_atom_mol
 
             # Check steady-state stabilization for fast-forwarding
             if prev_t_flow is not None and abs(prev_t_flow) > 1e-9:
@@ -383,7 +490,7 @@ def run_dwsim_simulation(
                     break
             prev_t_flow = t_flow
 
-            # Buffer heel inventory before startup release
+            # Buffer heel inventory (mol diatomic molecules) before startup release
             i_stock += total_flow * time_step_h
             if i_stock <= base:
                 record = {
@@ -405,11 +512,11 @@ def run_dwsim_simulation(
                 all_results.append(record)
                 continue
 
-            # Isotopic exchange equilibrium fractions
-            if total_flow > 1e-12:
-                et = t_flow_mol / total_flow
-                ed = d_flow_mol / total_flow
-                eh = h_flow_mol / total_flow
+            # Isotopic exchange equilibrium fractions (atomic fractions sum to 1)
+            if total_atom_mol > 1e-12:
+                et = t_atom_mol / total_atom_mol
+                ed = d_atom_mol / total_atom_mol
+                eh = h_atom_mol / total_atom_mol
             else:
                 et, ed, eh = 0.0, 0.0, 0.0
 
@@ -428,7 +535,7 @@ def run_dwsim_simulation(
                 2 * eh * et,  # HT
                 2 * ed * et,  # DT
                 et**2,  # T2
-                flow_to_use,  # Total flow (mol/h)
+                flow_to_use,  # Total diatomic molecular flow (mol/h)
             ]
 
             # Solve DWSIM step

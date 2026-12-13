@@ -2,11 +2,13 @@
 # TRICYS V2.0 Unified All-in-One Multi-Physics & Fullstack Docker Image
 # Multi-fidelity Tritium Fuel Cycle Simulation & Digital Twin Platform:
 #   1. Physics Kernels:
-#      - FESTIM v2.0 + DOLFINx 0.9.0 + PETSc + SLEPc (Component-level FEM)
+#      - FESTIM v2.0 + DOLFINx 0.9.0 + Gmsh + PETSc + SLEPc (Component-level FEM)
 #      - OpenModelica 1.27.1 + OMSimulator + OMPython (System DAE & SSP/FMI)
 #      - Solidified Modelica Standard Library (MSL 3.2.3, 4.0.0, 4.1.0)
+#      - DWSIM 9.0.5 + .NET 8 Runtime + pythonnet (Headless Cryogenic Distillation Process Simulation)
 #      - CasADi >=3.6 (H2ISO Cryogenic Distillation MESH Solver)
 #      - FMPy >=0.3.26 (Multi-rate Co-Simulation & FMU Runner)
+#      - PathSim + SciPy (0D Cross-Platform Benchmark Solvers)
 #   2. Fullstack Web & Digital Twin Services:
 #      - FastAPI + Uvicorn + SQLite + WebSockets (Industrial Backend API)
 #      - Vue 3 + Vite (tricys_visual Industrial Web Console)
@@ -71,7 +73,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH="/home/appuser/.local/bin:/dolfinx-env/bin:${PATH}" \
     MODELICAPATH="/home/appuser/.openmodelica/libraries:/usr/lib/omlibrary" \
     PYTHONPATH="/workspace/h2iso/src:/workspace/tricys:/workspace/tricys_backend:/workspace/tricys/tricys_backend:${PYTHONPATH:-}" \
-    DWSIM_PATH=/opt/dwsim \
+    DWSIM_PATH=/usr/local/lib/dwsim \
+    DWSIM_DIR=/usr/local/lib/dwsim \
+    DOTNET_ROOT=/usr/lib/dotnet \
+    DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     HDF5_VISUALIZER_PORT=8050 \
     HDF5_VISUALIZER_BASE_URL=/hdf5/ \
     HDF5_CONTEXTS_DIR=/data/hdf5_contexts
@@ -108,6 +113,11 @@ RUN sed -i 's@http://.*archive.ubuntu.com@https://mirrors.tuna.tsinghua.edu.cn@g
         libxkbcommon-x11-0 \
         libxcb-cursor0 \
         libgdiplus \
+        libc6-dev \
+        libx11-6 \
+        libfontconfig1 \
+        libfreetype6 \
+        dotnet-runtime-8.0 \
         nginx \
         locales \
         fonts-wqy-microhei \
@@ -144,6 +154,7 @@ RUN pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple && 
         "casadi>=3.6" \
         "fmpy>=0.3.26" \
         "pythonnet>=3.0.3" \
+        "pathsim" \
         "scipy>=1.8" \
         "matplotlib>=3.5" \
         seaborn \
@@ -177,11 +188,12 @@ RUN pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple && 
         "plotly>=5.18.0"
         
 # 3.1. Install DWSIM standalone headless runtime for Linux chemical process simulation
-ARG DWSIM_VERSION=8.8.4
-RUN mkdir -p /opt/dwsim && \
-    (curl -fSL --retry 3 --connect-timeout 20 "https://github.com/DanWBR/dwsim/releases/download/v${DWSIM_VERSION}/dwsim_${DWSIM_VERSION}_amd64.deb" -o /tmp/dwsim.deb && \
-     dpkg -i /tmp/dwsim.deb 2>/dev/null || true && \
-     rm -f /tmp/dwsim.deb) || true
+ARG DWSIM_VERSION=9.0.5
+RUN curl -fSL --retry 3 --connect-timeout 20 "https://github.com/DanWBR/dwsim/releases/download/v${DWSIM_VERSION}/dwsim_${DWSIM_VERSION}-amd64.deb" -o /tmp/dwsim.deb && \
+    (dpkg -i /tmp/dwsim.deb || (apt-get update -qq && apt-get install -f -y -qq --no-install-recommends && rm -rf /var/lib/apt/lists/*)) && \
+    rm -f /tmp/dwsim.deb && \
+    test -f /usr/local/lib/dwsim/DWSIM.Automation.dll && \
+    python3 -c "import os, sys; from clr_loader import get_coreclr; from pythonnet import set_runtime; set_runtime(get_coreclr(dotnet_root=os.environ['DOTNET_ROOT'])); import clr; sys.path.append(os.environ['DWSIM_DIR']); clr.AddReference('DWSIM.Automation'); from DWSIM.Automation import Automation3; a = Automation3(); s = a.CreateFlowsheet(); print('DWSIM headless Automation3 OK:', type(s))"
 
 # 4. Solidify Modelica Standard Library (MSL) into container filesystem (Self-healing from upstream repo)
 RUN (curl -fSL --retry 3 --connect-timeout 15 https://build.openmodelica.org/apt/pool/contrib-noble/omlibrary_1.27.1-1_all.deb -o /tmp/omlibrary.deb || \
@@ -229,7 +241,11 @@ WORKDIR /workspace
 RUN mkdir -p /workspace/tricys /workspace/tricys_backend /workspace/h2iso /workspace/output /data /data/workspaces /data/assets /data/hdf5_contexts && \
     chown -R appuser:appuser /workspace /data /tmp /opt/tricys-web
 
-COPY . /workspace/tricys
+# Copy only runtime-required project sources (web dist/ is already in /opt/tricys-web)
+COPY pyproject.toml README.md /workspace/tricys/
+COPY tricys /workspace/tricys/tricys
+COPY tricys_backend /workspace/tricys/tricys_backend
+COPY script /workspace/tricys/script
 RUN cd /workspace/tricys && (pip install --no-deps -e . || true)
 
 # 7. Global CLI wrapper and entrypoints

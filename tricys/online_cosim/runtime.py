@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import ast
 import copy
 import importlib
 import importlib.util
 import json
 import logging
+import operator
 import os
 import re
 import sys
@@ -796,6 +798,110 @@ def resolve_online_result_file(config: dict) -> str:
     return os.path.join(config["paths"]["results_dir"], result_file)
 
 
+_SAFE_BINOPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.Pow: operator.pow,
+}
+_SAFE_UNARYOPS = {
+    ast.UAdd: operator.pos,
+    ast.USub: operator.neg,
+}
+
+
+def eval_numeric_modifier_expr(expr: str, *, time_scale: float = 1.0) -> float | None:
+    """Safely evaluate a Modelica scalar modifier expression (e.g. ``10 * time_scale``).
+
+    Returns ``None`` if the expression is non-numeric, empty, or references unknown symbols.
+    """
+    if not isinstance(expr, str):
+        return float(expr) if isinstance(expr, (int, float)) else None
+
+    cleaned = expr.strip()
+    if cleaned.startswith("="):
+        cleaned = cleaned[1:].strip()
+    if not cleaned:
+        return None
+
+    try:
+        tree = ast.parse(cleaned, mode="eval")
+    except SyntaxError:
+        return None
+
+    def _eval_node(node: ast.AST) -> float:
+        if isinstance(node, ast.Expression):
+            return _eval_node(node.body)
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, (int, float))
+            and not isinstance(node.value, bool)
+        ):
+            return float(node.value)
+        if isinstance(node, ast.Name) and node.id == "time_scale":
+            return float(time_scale)
+        if isinstance(node, ast.UnaryOp) and type(node.op) in _SAFE_UNARYOPS:
+            return float(_SAFE_UNARYOPS[type(node.op)](_eval_node(node.operand)))
+        if isinstance(node, ast.BinOp) and type(node.op) in _SAFE_BINOPS:
+            return float(
+                _SAFE_BINOPS[type(node.op)](
+                    _eval_node(node.left), _eval_node(node.right)
+                )
+            )
+        raise ValueError(f"Unsupported modifier AST node: {type(node).__name__}")
+
+    try:
+        return _eval_node(tree)
+    except Exception:
+        return None
+
+
+def extract_component_modifiers(
+    omc,
+    model_name: str,
+    instance_name: str,
+    *,
+    time_scale: float = 1.0,
+) -> dict[str, float]:
+    """Extract numeric component parameter modifiers from an enclosing Modelica model.
+
+    When standalone FMUs are exported per component class, instance-level modifiers
+    declared in the parent system model (such as
+    ``pulseSource(amplitude = 9.60984, period = 10 * time_scale, width = 90)``)
+    would otherwise revert to class defaults. This helper recovers them via OMC
+    introspection so they can be applied to the instantiated FMU before ``initialize()``.
+    """
+    try:
+        mod_names = omc.sendExpression(
+            f'getComponentModifierNames({model_name}, "{instance_name}")'
+        )
+    except Exception as exc:
+        logger.debug(
+            f"Could not inspect component modifiers for {model_name}.{instance_name}: {exc}"
+        )
+        return {}
+
+    if not mod_names or not isinstance(mod_names, (list, tuple)):
+        return {}
+
+    resolved: dict[str, float] = {}
+    for raw_name in mod_names:
+        mod_name = str(raw_name).strip()
+        if not mod_name:
+            continue
+        try:
+            raw_val = omc.sendExpression(
+                f"getComponentModifierValue({model_name}, {instance_name}.{mod_name})"
+            )
+        except Exception:
+            continue
+        num_val = eval_numeric_modifier_expr(raw_val, time_scale=time_scale)
+        if num_val is not None:
+            resolved[f"{instance_name}.{mod_name}"] = num_val
+    return resolved
+
+
 def _apply_online_job_parameters(
     oms_runtime: OmsSystemRuntime,
     job_params: dict,
@@ -853,6 +959,7 @@ def build_online_oms_runtime(
     }
 
     created_omc = False
+    model_component_modifiers: dict[str, float] = {}
     try:
         if is_ssp:
             from OMSimulator import SSP
@@ -869,6 +976,12 @@ def build_online_oms_runtime(
                 omc = get_om_session()
                 created_omc = True
 
+            time_base = str(
+                config.get("scenario", {}).get("time_base")
+                or config.get("time_base", "second")
+            ).lower()
+            ts_val = 1.0 if "hour" in time_base else 3600.0
+
             # Prepare package for standalone FMU compilation:
             # Standalone FMUs cannot instantiate top-level models with unfulfilled 'outer' elements.
             actual_package_path = package_path
@@ -877,11 +990,6 @@ def build_online_oms_runtime(
                     with open(package_path, "r", encoding="utf-8") as f:
                         mo_content = f.read()
                     if "outer parameter Real time_scale" in mo_content:
-                        time_base = str(
-                            config.get("scenario", {}).get("time_base")
-                            or config.get("time_base", "second")
-                        ).lower()
-                        ts_val = 1.0 if "hour" in time_base else 3600.0
                         sanitized_mo = re.sub(
                             r"\bouter\s+parameter\s+Real\s+time_scale\b([^;]*)",
                             rf"parameter Real time_scale = {ts_val}\1",
@@ -904,6 +1012,21 @@ def build_online_oms_runtime(
 
             components, connections = extract_model_topology(omc, model_name)
             component_types = build_component_type_map(components)
+
+            # Recover instance-level modifiers declared in the parent system model
+            # (e.g. pulseSource(amplitude=9.60984, period=10*time_scale, width=90))
+            for component in components:
+                if component.instance_name in track_component_names:
+                    continue
+                comp_mods = extract_component_modifiers(
+                    omc, model_name, component.instance_name, time_scale=ts_val
+                )
+                model_component_modifiers.update(comp_mods)
+            if model_component_modifiers:
+                logger.info(
+                    f"Recovered {len(model_component_modifiers)} system-level FMU modifier(s): "
+                    f"{model_component_modifiers}"
+                )
 
             runtime = oms_runtime or OmsSystemRuntime()
             runtime.topology_components = components
@@ -1004,10 +1127,16 @@ def build_online_oms_runtime(
         step_size = float(config.get("simulation", {}).get("step_size", 1.0))
         runtime.set_logging_interval(step_size)
 
+        merged_params: dict = {}
+        if model_component_modifiers:
+            merged_params.update(model_component_modifiers)
         if job_params:
+            merged_params.update(job_params)
+
+        if merged_params:
             _apply_online_job_parameters(
                 runtime,
-                job_params,
+                merged_params,
                 system_name=system_name,
                 track_component_names=track_component_names,
             )
@@ -1338,6 +1467,12 @@ def run_online_cosimulation(
                 extra={"error": str(exc)},
             )
 
+    online_audit_report = (
+        auditor.to_report_dict()
+        if auditor is not None and auditor._initialized
+        else None
+    )
+
     return {
         "results": results,
         "recorder": runner._recorder if runner is not None else None,
@@ -1346,4 +1481,5 @@ def run_online_cosimulation(
         "result_file": result_file,
         "recorder_csv": recorder_csv,
         "hdf_path": hdf_path,
+        "online_audit_report": online_audit_report,
     }
