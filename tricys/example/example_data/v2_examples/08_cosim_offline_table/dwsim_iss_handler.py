@@ -221,17 +221,21 @@ class DwsimEnhanced:
                             max(0.0, float(frac))
                         )
             except Exception as ex:
-                logger.warning(f"Failed setting DWSIM native stream values: {ex}")
+                raise RuntimeError(
+                    f"Failed setting DWSIM native stream values: {ex}"
+                ) from ex
 
     def run_step(self) -> None:
         """Execute one simulation step/solve on the flowsheet."""
         if not self.is_fallback and self.sim is not None:
             try:
                 errors = self.interop.CalculateFlowsheet2(self.sim)
-                if errors and len(errors) > 0:
-                    logger.debug(f"DWSIM solve note: {errors}")
             except Exception as ex:
-                logger.warning(f"DWSIM calculation exception: {ex}")
+                raise RuntimeError(f"DWSIM calculation exception: {ex}") from ex
+            if errors and len(errors) > 0:
+                raise RuntimeError(
+                    f"DWSIM flowsheet calculation reported errors: {errors}"
+                )
 
     def get_stream_results(self) -> Dict[str, List[float]]:
         """Retrieve elemental H, D, T mass flow rates (g/h) for output streams.
@@ -251,8 +255,10 @@ class DwsimEnhanced:
                     overall = stream_obj.Phases[0]
                     try:
                         total_mol_s = float(stream_obj.GetMolarFlow())
-                    except Exception:
-                        total_mol_s = 0.0
+                    except Exception as ex:
+                        raise RuntimeError(
+                            f"Could not read molar flow of stream '{stream_name}': {ex}"
+                        ) from ex
 
                     compounds = ["H2", "HD", "D2", "HT", "DT", "T2"]
                     flows: Dict[str, float] = {}
@@ -260,18 +266,20 @@ class DwsimEnhanced:
                         dwsim_comp = self._resolve_compound_name(stream_obj, c)
                         try:
                             comp_obj = overall.Compounds[dwsim_comp]
-                            val = getattr(comp_obj, "MolarFlow", None)
-                            if val is not None and float(val) > 0.0:
-                                flows[c] = float(val) * 3600.0
-                            else:
-                                mf = getattr(comp_obj, "MoleFraction", None)
-                                flows[c] = (
-                                    float(mf) * total_mol_s * 3600.0
-                                    if mf is not None and total_mol_s > 0.0
-                                    else 0.0
-                                )
-                        except Exception:
+                        except KeyError:
+                            # Compound is not part of this flowsheet: its flow is zero.
                             flows[c] = 0.0
+                            continue
+                        val = getattr(comp_obj, "MolarFlow", None)
+                        if val is not None and float(val) > 0.0:
+                            flows[c] = float(val) * 3600.0
+                        else:
+                            mf = getattr(comp_obj, "MoleFraction", None)
+                            flows[c] = (
+                                float(mf) * total_mol_s * 3600.0
+                                if mf is not None and total_mol_s > 0.0
+                                else 0.0
+                            )
 
                     q1, q2, q3 = (
                         flows.get("H2", 0.0),
@@ -295,9 +303,9 @@ class DwsimEnhanced:
                     "SDSD2": extract_stream(self.sds_d2_stream),
                 }
             except Exception as ex:
-                logger.warning(
-                    f"Error reading DWSIM stream results: {ex}. Using surrogate."
-                )
+                raise RuntimeError(
+                    f"Error reading DWSIM native stream results: {ex}"
+                ) from ex
 
         # ======================================================================
         # Rigorous 3-Column Cryogenic Distillation Surrogate Model

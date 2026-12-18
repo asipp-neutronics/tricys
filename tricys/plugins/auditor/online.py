@@ -51,6 +51,7 @@ class OnlineGlobalAuditor:
         self.cum_burn_bindings: list[tuple[str, str]] = []
         self.cum_decay_bindings: list[tuple[str, str]] = []
         self._initialized = False
+        self._configured = False
 
     def initialize(
         self,
@@ -258,6 +259,7 @@ class OnlineGlobalAuditor:
         self.state.current_mass = current_mass
         self.state.initial_mass = current_mass
         self.state.time = 0.0
+        self._configured = bool(self.inv_bindings)
         self._initialized = True
         logger.info(
             f"Global Auditor initialized. Initial mass: {self.state.initial_mass} (FMU: {total_fmu}, Proc: {initial_processor_inventory})"
@@ -439,6 +441,19 @@ class OnlineGlobalAuditor:
                 "status": "uninitialized",
                 "configured": bool(self.config.enabled),
                 "source": "online_global_auditor",
+            }
+
+        if not self._configured:
+            # Enabled but no inventory pattern matched anything: the auditor is inert.
+            # Reporting "success" here would make "nothing was audited" look like a pass.
+            return {
+                "status": "unconfigured",
+                "configured": False,
+                "source": "online_global_auditor",
+                "error": (
+                    "auditor is enabled but no inventory patterns are configured; "
+                    "the mass audit is inert for this run"
+                ),
             }
 
         if hasattr(self, "_last_totals"):

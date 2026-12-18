@@ -17,8 +17,11 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import logging
 import os
+import sys
 import tempfile
+import types
 from enum import Enum
 from pathlib import Path
 from types import SimpleNamespace
@@ -177,6 +180,140 @@ def test_h2iso_tritium_residence_time_avoids_total_flow_dilution():
     assert "i_iss.core.CD2.tau=0.500000" in patched
 
 
+def test_h2iso_missing_inventory_or_feed_raises_by_default(caplog):
+    mod = _load_module_from_path(
+        "run_h2iso_wang2022",
+        _REPO_ROOT
+        / "tricys"
+        / "example"
+        / "example_data"
+        / "v2_examples"
+        / "10_cosim_parameter_injection"
+        / "run_h2iso_wang2022.py",
+    )
+    missing_inventory = {"inventory": {"total_grams": 0.0}}
+    with pytest.raises(ValueError, match="inventory must be positive"):
+        mod.compute_tritium_residence_time_h(missing_inventory)
+
+    zero_feed = {
+        "top_flow_mol_h": 10.0,
+        "bottom_flow_mol_h": 10.0,
+        "top_composition": {"D2": 1.0},
+        "bottom_composition": {"D2": 1.0},
+        "inventory": {"total_grams": 1.0},
+    }
+    with pytest.raises(ValueError, match="feed rate must be positive"):
+        mod.compute_tritium_residence_time_h(zero_feed)
+
+    # The old default is only available when the caller explicitly opts in.
+    with caplog.at_level(logging.WARNING, logger="h2iso_wang2022"):
+        fallback = mod.compute_tritium_residence_time_h(
+            missing_inventory, allow_default=True, default_tau_h=0.05
+        )
+    assert fallback == pytest.approx(0.05)
+    assert any("default tau_T" in r.getMessage() for r in caplog.records)
+
+
+def test_patch_override_warns_and_skips_zero_inventory_columns(caplog):
+    mod = _load_module_from_path(
+        "run_h2iso_wang2022",
+        _REPO_ROOT
+        / "tricys"
+        / "example"
+        / "example_data"
+        / "v2_examples"
+        / "10_cosim_parameter_injection"
+        / "run_h2iso_wang2022.py",
+    )
+    raw_override = "o_iss.core.CD1.tau=1.000000\n"
+    data = {"columns": {"CD1": {"actual_results": {"inventory": {"total_grams": 0.0}}}}}
+
+    with caplog.at_level(logging.WARNING, logger="h2iso_wang2022"):
+        patched = mod.patch_override_tau_tritium(raw_override, {}, data)
+
+    assert patched == raw_override
+    assert any("no tritium inventory" in r.getMessage() for r in caplog.records)
+
+
+def test_extract_flowsheet_column_data_propagates_inventory_failure(monkeypatch):
+    mod = _load_module_from_path(
+        "run_h2iso_wang2022",
+        _REPO_ROOT
+        / "tricys"
+        / "example"
+        / "example_data"
+        / "v2_examples"
+        / "10_cosim_parameter_injection"
+        / "run_h2iso_wang2022.py",
+    )
+    fake_h2iso = types.ModuleType("h2iso")
+    fake_species = types.ModuleType("h2iso.species")
+    fake_species.SPECIES_ORDER = ["H2", "HD", "D2", "HT", "DT", "T2"]
+    fake_inventory = types.ModuleType("h2iso.inventory")
+    fake_calculator = types.ModuleType("h2iso.inventory.calculator")
+
+    def _boom(*args, **kwargs):
+        raise RuntimeError("inventory calculator exploded")
+
+    fake_calculator.evaluate_flowsheet_inventory = _boom
+    fake_inventory.calculator = fake_calculator
+    fake_h2iso.species = fake_species
+    fake_h2iso.inventory = fake_inventory
+    monkeypatch.setitem(sys.modules, "h2iso", fake_h2iso)
+    monkeypatch.setitem(sys.modules, "h2iso.species", fake_species)
+    monkeypatch.setitem(sys.modules, "h2iso.inventory", fake_inventory)
+    monkeypatch.setitem(sys.modules, "h2iso.inventory.calculator", fake_calculator)
+
+    solver = SimpleNamespace(streams={})
+    res = SimpleNamespace(
+        column_results={"CD1": SimpleNamespace(T_profile=[20.0, 25.0])}
+    )
+    with pytest.raises(RuntimeError, match="inventory calculator exploded"):
+        mod.extract_flowsheet_column_data(solver, res, cfg=object())
+
+
+def test_extract_zero_tritium_column_leaves_tau_unset_without_fabricating_default(
+    monkeypatch, caplog
+):
+    mod = _load_module_from_path(
+        "run_h2iso_wang2022",
+        _REPO_ROOT
+        / "tricys"
+        / "example"
+        / "example_data"
+        / "v2_examples"
+        / "10_cosim_parameter_injection"
+        / "run_h2iso_wang2022.py",
+    )
+    fake_h2iso = types.ModuleType("h2iso")
+    fake_species = types.ModuleType("h2iso.species")
+    fake_species.SPECIES_ORDER = ["H2", "HD", "D2", "HT", "DT", "T2"]
+    fake_inventory = types.ModuleType("h2iso.inventory")
+    fake_calculator = types.ModuleType("h2iso.inventory.calculator")
+    fake_calculator.evaluate_flowsheet_inventory = lambda *a, **k: SimpleNamespace(
+        columns={"CD1": SimpleNamespace(total_grams=0.0, total_mol=0.0)}
+    )
+    fake_inventory.calculator = fake_calculator
+    fake_h2iso.species = fake_species
+    fake_h2iso.inventory = fake_inventory
+    monkeypatch.setitem(sys.modules, "h2iso", fake_h2iso)
+    monkeypatch.setitem(sys.modules, "h2iso.species", fake_species)
+    monkeypatch.setitem(sys.modules, "h2iso.inventory", fake_inventory)
+    monkeypatch.setitem(sys.modules, "h2iso.inventory.calculator", fake_calculator)
+
+    solver = SimpleNamespace(streams={})
+    res = SimpleNamespace(
+        column_results={"CD1": SimpleNamespace(T_profile=[20.0, 25.0])}
+    )
+    with caplog.at_level(logging.WARNING, logger="h2iso_wang2022"):
+        data = mod.extract_flowsheet_column_data(solver, res, cfg=object())
+
+    actual = data["columns"]["CD1"]["actual_results"]
+    assert actual["tau_tritium_h"] is None
+    messages = " | ".join(r.getMessage() for r in caplog.records)
+    assert "no default is fabricated" in messages
+
+
 # ---------------------------------------------------------------------------
 # 4. Generic_ISS.mo: outer time_scale compliance
 # ---------------------------------------------------------------------------
@@ -236,6 +373,55 @@ def test_eval_numeric_modifier_expr_and_extract_component_modifiers():
         _FakeOMC(), "example_model.Cycle", "pulseSource", time_scale=3600.0
     )
     assert mods_sec["pulseSource.period"] == pytest.approx(36000.0)
+
+
+def test_extract_component_modifiers_warns_instead_of_silently_dropping(caplog):
+    class _FakeOMC:
+        def __init__(self):
+            self.dead = False
+
+        def sendExpression(self, expr: str):
+            if self.dead:
+                raise RuntimeError("omc gone")
+            if expr == 'getComponentModifierNames(example_model.Cycle, "pulseSource")':
+                return ("amplitude", "period", "broken", "tag", "enabled")
+            mapping = {
+                "getComponentModifierValue(example_model.Cycle, pulseSource.amplitude)": "9.6",
+                "getComponentModifierValue(example_model.Cycle, pulseSource.period)": "10*time_scale",
+                "getComponentModifierValue(example_model.Cycle, pulseSource.broken)": "unknown_symbol",
+                "getComponentModifierValue(example_model.Cycle, pulseSource.tag)": '"abc"',
+                "getComponentModifierValue(example_model.Cycle, pulseSource.enabled)": "true",
+            }
+            return mapping.get(expr, "")
+
+    with caplog.at_level(logging.WARNING, logger="tricys.online_cosim.runtime"):
+        mods = extract_component_modifiers(
+            _FakeOMC(), "example_model.Cycle", "pulseSource", time_scale=1.0
+        )
+
+    assert mods["pulseSource.amplitude"] == pytest.approx(9.6)
+    assert mods["pulseSource.period"] == pytest.approx(10.0)
+    assert "pulseSource.broken" not in mods
+    warnings = " | ".join(
+        r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING
+    )
+    assert "unknown_symbol" in warnings
+    # Non-scalar modifiers are valid Modelica, not numeric scalars: no warning flood.
+    assert "pulseSource.tag" not in warnings
+    assert "pulseSource.enabled" not in warnings
+
+    dead = _FakeOMC()
+    dead.dead = True
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="tricys.online_cosim.runtime"):
+        mods_dead = extract_component_modifiers(
+            dead, "example_model.Cycle", "pulseSource", time_scale=1.0
+        )
+    assert mods_dead == {}
+    assert any(
+        "Could not inspect component modifiers" in r.getMessage()
+        for r in caplog.records
+    )
 
 
 # ---------------------------------------------------------------------------

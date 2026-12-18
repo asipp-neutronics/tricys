@@ -857,6 +857,32 @@ def eval_numeric_modifier_expr(expr: str, *, time_scale: float = 1.0) -> float |
         return None
 
 
+def _modifier_is_non_scalar(expr: str) -> bool:
+    """Return True for expressions that are clearly not numeric scalars.
+
+    Strings, booleans, arrays and function calls are valid Modelica modifiers but not
+    numeric scalars; warning on every one of them would drown the log. Unknown
+    identifiers and malformed expressions still deserve a warning.
+    """
+    if not isinstance(expr, str):
+        return False
+    cleaned = expr.strip()
+    if cleaned.startswith("="):
+        cleaned = cleaned[1:].strip()
+    try:
+        tree = ast.parse(cleaned, mode="eval")
+    except SyntaxError:
+        return False
+    node = tree.body
+    if isinstance(node, ast.Constant) and not isinstance(node.value, (int, float)):
+        return True
+    if isinstance(node, (ast.Set, ast.Dict, ast.List, ast.Tuple, ast.Call)):
+        return True
+    if isinstance(node, ast.Name) and node.id in ("true", "false", "True", "False"):
+        return True
+    return False
+
+
 def extract_component_modifiers(
     omc,
     model_name: str,
@@ -877,8 +903,12 @@ def extract_component_modifiers(
             f'getComponentModifierNames({model_name}, "{instance_name}")'
         )
     except Exception as exc:
-        logger.debug(
-            f"Could not inspect component modifiers for {model_name}.{instance_name}: {exc}"
+        logger.warning(
+            "Could not inspect component modifiers for %s.%s: %s; the standalone FMU "
+            "will keep its class defaults unless modifiers are applied elsewhere.",
+            model_name,
+            instance_name,
+            exc,
         )
         return {}
 
@@ -894,11 +924,33 @@ def extract_component_modifiers(
             raw_val = omc.sendExpression(
                 f"getComponentModifierValue({model_name}, {instance_name}.{mod_name})"
             )
-        except Exception:
+        except Exception as exc:
+            logger.warning(
+                "Could not read component modifier %s.%s: %s",
+                instance_name,
+                mod_name,
+                exc,
+            )
             continue
         num_val = eval_numeric_modifier_expr(raw_val, time_scale=time_scale)
         if num_val is not None:
             resolved[f"{instance_name}.{mod_name}"] = num_val
+        elif _modifier_is_non_scalar(raw_val):
+            logger.debug(
+                "Component modifier %s.%s=%r is a non-scalar value and was not applied "
+                "to the standalone FMU.",
+                instance_name,
+                mod_name,
+                raw_val,
+            )
+        else:
+            logger.warning(
+                "Component modifier %s.%s=%r is not a numeric scalar expression and "
+                "was not applied; the standalone FMU will keep its class default.",
+                instance_name,
+                mod_name,
+                raw_val,
+            )
     return resolved
 
 

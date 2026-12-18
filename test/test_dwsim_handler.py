@@ -5,6 +5,7 @@ import importlib.util
 import os
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
@@ -263,3 +264,61 @@ def test_dwsim_enhanced_native_material_stream_api():
     assert res["SDSD2"][1] == pytest.approx(20.0 * handler.M_D)
     assert res["SDSD2"][2] == pytest.approx(20.0 * handler.M_T)
     assert res["SDST2"][2] == pytest.approx(2 * 30.0 * handler.M_T)
+
+
+def test_dwsim_native_failures_raise_instead_of_surrogate():
+    """A native DWSIM failure must not silently fall back to the surrogate model."""
+
+    class _BrokenStream:
+        def GetAsObject(self):
+            return self
+
+        def SetMolarFlow(self, val: float) -> None:
+            raise RuntimeError("write failed")
+
+        def GetMolarFlow(self) -> float:
+            raise RuntimeError("read failed")
+
+        Phases = [SimpleNamespace(Compounds={})]
+
+    class _FakeSim:
+        def GetFlowsheetSimulationObject(self, name: str):
+            return _BrokenStream()
+
+    handler = DwsimEnhanced(flowsheet_path="non_existent_flowsheet.dwxmz")
+    handler.sim = _FakeSim()
+    handler.is_fallback = False
+    handler.interop = SimpleNamespace(
+        CalculateFlowsheet2=lambda sim: ["convergence failed"]
+    )
+
+    with pytest.raises(RuntimeError, match="Failed setting DWSIM native stream values"):
+        handler.set_composition([0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 10.0])
+
+    with pytest.raises(RuntimeError, match="reported errors"):
+        handler.run_step()
+
+    with pytest.raises(RuntimeError, match="Error reading DWSIM native stream results"):
+        handler.get_stream_results()
+
+
+def test_dwsim_native_molar_flow_read_failure_raises():
+    class _BrokenFlowStream:
+        def GetAsObject(self):
+            return self
+
+        Phases = [SimpleNamespace(Compounds={})]
+
+        def GetMolarFlow(self) -> float:
+            raise RuntimeError("read failed")
+
+    class _FakeSim:
+        def GetFlowsheetSimulationObject(self, name: str):
+            return _BrokenFlowStream()
+
+    handler = DwsimEnhanced(flowsheet_path="non_existent_flowsheet.dwxmz")
+    handler.sim = _FakeSim()
+    handler.is_fallback = False
+
+    with pytest.raises(RuntimeError, match="Could not read molar flow"):
+        handler.get_stream_results()

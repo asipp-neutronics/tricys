@@ -37,7 +37,10 @@ class DualBasisOptimizer:
 
         Args:
             config: Full pipeline/simulation configuration.
-            job_params: Parameter dictionary for current job.
+            job_params: Parameter dictionary for current job. ``lambda_decay`` is
+                always expressed in 1/h (default 6.422e-6 h^-1) regardless of
+                ``simulation.time_base``: the engine converts model times to hours
+                internally, so explicit overrides must also be hourly.
             job_id_prefix: Prefix string for subprocess job isolation.
             opt_cfg: Optimization configuration dictionary.
             fast_context: Precompiled Modelica simulation context.

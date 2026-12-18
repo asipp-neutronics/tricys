@@ -51,16 +51,30 @@ def compute_tritium_residence_time_h(
     min_tau_h: float = 0.005,
     max_tau_h: float = 20.0,
     default_tau_h: float = 0.05,
+    allow_default: bool = False,
 ) -> float:
     """Compute physical tritium residence time ``tau_T = M_T_holdup / m_T_feed`` (h).
 
     Divides pure-tritium column inventory (g T) by the pure-tritium mass feed rate
     (g T / h) rather than total H+D+T mass flow, avoiding up to 67x dilution bias
     on tritium-lean columns (e.g. ISS-O CD1 / ISS-I CD4).
+
+    When the inventory or the tritium feed is missing, a default value can hide a
+    failed flowsheet solve behind a plausible-looking override file. Such cases
+    raise ``ValueError`` unless the caller explicitly opts in with
+    ``allow_default=True``.
     """
     inv_dict = actual_results.get("inventory") or {}
     inv_g = float(inv_dict.get("total_grams", 0.0) or 0.0)
     if inv_g <= 0.0:
+        if not allow_default:
+            raise ValueError(
+                f"tritium inventory must be positive to derive tau_T (got {inv_g!r})"
+            )
+        logger.warning(
+            "tritium inventory is missing (<= 0); using explicit default tau_T=%.6g h",
+            default_tau_h,
+        )
         return float(default_tau_h)
 
     top_flow = float(actual_results.get("top_flow_mol_h", 0.0) or 0.0)
@@ -78,6 +92,15 @@ def compute_tritium_residence_time_h(
     )
     m_t_feed_g_h = n_t2_feed_mol_h * _TRITIUM_MOLAR_MASS_T2_G_PER_MOL
     if m_t_feed_g_h <= 1e-12:
+        if not allow_default:
+            raise ValueError(
+                "tritium feed rate must be positive to derive tau_T "
+                f"(got {m_t_feed_g_h!r} g T/h)"
+            )
+        logger.warning(
+            "tritium feed rate is zero; using explicit default tau_T=%.6g h",
+            default_tau_h,
+        )
         return float(default_tau_h)
 
     tau_h = inv_g / m_t_feed_g_h
@@ -103,6 +126,13 @@ def patch_override_tau_tritium(
             if inv_g > 0.0:
                 tau_map[f"{prefix}.{col_name}.tau"] = compute_tritium_residence_time_h(
                     actual
+                )
+            else:
+                logger.warning(
+                    "Column %s.%s has no tritium inventory; leaving its existing tau "
+                    "override untouched.",
+                    prefix,
+                    col_name,
                 )
 
     if not tau_map:
@@ -143,13 +173,15 @@ def extract_flowsheet_column_data(
             from h2iso.inventory.calculator import evaluate_flowsheet_inventory
 
             fs_inv = evaluate_flowsheet_inventory(res, cfg)
-            for cname, cinv in fs_inv.columns.items():
-                inv_by_col[cname] = (
-                    float(getattr(cinv, "total_grams", 0.0)),
-                    float(getattr(cinv, "total_mol", 0.0)),
-                )
         except Exception as exc:
-            logger.warning(f"Could not evaluate h2iso column inventory: {exc}")
+            raise RuntimeError(
+                f"Could not evaluate h2iso column inventory: {exc}"
+            ) from exc
+        for cname, cinv in (getattr(fs_inv, "columns", {}) or {}).items():
+            inv_by_col[cname] = (
+                float(getattr(cinv, "total_grams", 0.0)),
+                float(getattr(cinv, "total_mol", 0.0)),
+            )
 
     data: dict[str, Any] = {"columns": {}}
     for col_name, col_res in res.column_results.items():
@@ -190,9 +222,17 @@ def extract_flowsheet_column_data(
                 "total_mol": inv_mol,
             },
         }
-        actual_results["tau_tritium_h"] = compute_tritium_residence_time_h(
-            actual_results
-        )
+        actual_results["tau_tritium_h"] = None
+        try:
+            actual_results["tau_tritium_h"] = compute_tritium_residence_time_h(
+                actual_results
+            )
+        except ValueError as exc:
+            logger.warning(
+                "Column %s: %s; tau_tritium_h left unset (no default is fabricated).",
+                col_name,
+                exc,
+            )
         data["columns"][col_name] = {"actual_results": actual_results}
     return data
 

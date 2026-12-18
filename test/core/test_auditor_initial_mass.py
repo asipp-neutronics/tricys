@@ -114,6 +114,28 @@ def test_enabled_without_patterns_warns_and_stays_inert(caplog):
     ]
 
 
+def test_unconfigured_auditor_report_is_not_success():
+    """An inert auditor must not serialize as status=success: nothing was audited."""
+    auditor = _auditor([], patterns=[])
+    auditor._finalize_initialization(_FakeRuntime({}), "default", 0.0)
+
+    report = auditor.to_report_dict()
+
+    assert report["status"] == "unconfigured"
+    assert report["configured"] is False
+    assert "error" in report
+
+
+def test_configured_auditor_report_is_success():
+    auditor = _auditor([("a", "I[1]")])
+    auditor._finalize_initialization(_FakeRuntime({("a", "I[1]"): 1.0}), "default", 0.0)
+
+    report = auditor.to_report_dict()
+
+    assert report["status"] == "success"
+    assert report["configured"] is True
+
+
 def test_configured_patterns_matching_nothing_are_rejected():
     """Patterns were configured but matched nothing: the user asked for an audit and got none."""
     auditor = _auditor([], patterns=["*.I?1?"])
