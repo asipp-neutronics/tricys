@@ -322,3 +322,58 @@ def test_dwsim_native_molar_flow_read_failure_raises():
 
     with pytest.raises(RuntimeError, match="Could not read molar flow"):
         handler.get_stream_results()
+
+
+def test_dwsim_native_dotnet_dictionary_missing_compound_is_zero():
+    """Missing compounds in a .NET-style Dictionary (ContainsKey) must return 0, not raise."""
+
+    class _DotNetKeyNotFoundException(Exception):
+        """Simulates System.Collections.Generic.KeyNotFoundException (not a KeyError)."""
+
+    class _DotNetDict:
+        def __init__(self, data):
+            self._data = data
+
+        def ContainsKey(self, key: str) -> bool:
+            return key in self._data
+
+        def __getitem__(self, key: str):
+            if key not in self._data:
+                raise _DotNetKeyNotFoundException(f"Key not found: {key}")
+            return self._data[key]
+
+    class _PartialStream:
+        def __init__(self, compounds):
+            self.Phases = [SimpleNamespace(Compounds=_DotNetDict(compounds))]
+
+        def GetAsObject(self):
+            return self
+
+        def GetMolarFlow(self) -> float:
+            return 10.0 / 3600.0
+
+    t2_comp = SimpleNamespace(MolarFlow=10.0 / 3600.0, MoleFraction=1.0)
+    streams = {
+        "WDS": _PartialStream({}),
+        "SDST2": _PartialStream({"Tritium": t2_comp}),
+        "SDSD2": _PartialStream({}),
+    }
+
+    class _FakeSim:
+        def GetFlowsheetSimulationObject(self, name: str):
+            return streams[name]
+
+    handler = DwsimEnhanced(flowsheet_path="non_existent_flowsheet.dwxmz")
+    handler.sim = _FakeSim()
+    handler.is_fallback = False
+    handler.interop = SimpleNamespace(
+        CalculateFlowsheet2=lambda sim: [RuntimeError("flash failed")]
+    )
+
+    with pytest.raises(RuntimeError, match="flash failed"):
+        handler.run_step()
+
+    res = handler.get_stream_results()
+    assert res["WDS"] == [0.0, 0.0, 0.0]
+    assert res["SDSD2"] == [0.0, 0.0, 0.0]
+    assert res["SDST2"][2] == pytest.approx(2 * 10.0 * handler.M_T)

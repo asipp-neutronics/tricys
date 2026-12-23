@@ -195,6 +195,10 @@ def test_h2iso_missing_inventory_or_feed_raises_by_default(caplog):
     with pytest.raises(ValueError, match="inventory must be positive"):
         mod.compute_tritium_residence_time_h(missing_inventory)
 
+    nan_inventory = {"inventory": {"total_grams": float("nan")}}
+    with pytest.raises(ValueError, match="inventory must be positive"):
+        mod.compute_tritium_residence_time_h(nan_inventory)
+
     zero_feed = {
         "top_flow_mol_h": 10.0,
         "bottom_flow_mol_h": 10.0,
@@ -384,13 +388,23 @@ def test_extract_component_modifiers_warns_instead_of_silently_dropping(caplog):
             if self.dead:
                 raise RuntimeError("omc gone")
             if expr == 'getComponentModifierNames(example_model.Cycle, "pulseSource")':
-                return ("amplitude", "period", "broken", "tag", "enabled")
+                return (
+                    "amplitude",
+                    "period",
+                    "broken",
+                    "math_call",
+                    "tag",
+                    "enabled",
+                    "py_bool",
+                )
             mapping = {
                 "getComponentModifierValue(example_model.Cycle, pulseSource.amplitude)": "9.6",
                 "getComponentModifierValue(example_model.Cycle, pulseSource.period)": "10*time_scale",
                 "getComponentModifierValue(example_model.Cycle, pulseSource.broken)": "unknown_symbol",
+                "getComponentModifierValue(example_model.Cycle, pulseSource.math_call)": "sqrt(2)",
                 "getComponentModifierValue(example_model.Cycle, pulseSource.tag)": '"abc"',
                 "getComponentModifierValue(example_model.Cycle, pulseSource.enabled)": "true",
+                "getComponentModifierValue(example_model.Cycle, pulseSource.py_bool)": "True",
             }
             return mapping.get(expr, "")
 
@@ -402,13 +416,16 @@ def test_extract_component_modifiers_warns_instead_of_silently_dropping(caplog):
     assert mods["pulseSource.amplitude"] == pytest.approx(9.6)
     assert mods["pulseSource.period"] == pytest.approx(10.0)
     assert "pulseSource.broken" not in mods
+    assert "pulseSource.math_call" not in mods
     warnings = " | ".join(
         r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING
     )
     assert "unknown_symbol" in warnings
+    assert "sqrt(2)" in warnings
     # Non-scalar modifiers are valid Modelica, not numeric scalars: no warning flood.
     assert "pulseSource.tag" not in warnings
     assert "pulseSource.enabled" not in warnings
+    assert "pulseSource.py_bool" not in warnings
 
     dead = _FakeOMC()
     dead.dead = True

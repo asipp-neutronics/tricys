@@ -233,8 +233,9 @@ class DwsimEnhanced:
             except Exception as ex:
                 raise RuntimeError(f"DWSIM calculation exception: {ex}") from ex
             if errors and len(errors) > 0:
+                err_text = "; ".join(str(e) for e in errors)
                 raise RuntimeError(
-                    f"DWSIM flowsheet calculation reported errors: {errors}"
+                    f"DWSIM flowsheet calculation reported errors: {err_text}"
                 )
 
     def get_stream_results(self) -> Dict[str, List[float]]:
@@ -262,14 +263,22 @@ class DwsimEnhanced:
 
                     compounds = ["H2", "HD", "D2", "HT", "DT", "T2"]
                     flows: Dict[str, float] = {}
+                    compounds_map = overall.Compounds
                     for c in compounds:
                         dwsim_comp = self._resolve_compound_name(stream_obj, c)
-                        try:
-                            comp_obj = overall.Compounds[dwsim_comp]
-                        except KeyError:
-                            # Compound is not part of this flowsheet: its flow is zero.
-                            flows[c] = 0.0
-                            continue
+                        if hasattr(compounds_map, "ContainsKey"):
+                            if not compounds_map.ContainsKey(dwsim_comp):
+                                # Compound is not part of this flowsheet: its flow is zero.
+                                flows[c] = 0.0
+                                continue
+                            comp_obj = compounds_map[dwsim_comp]
+                        else:
+                            try:
+                                comp_obj = compounds_map[dwsim_comp]
+                            except KeyError:
+                                # Compound is not part of this flowsheet: its flow is zero.
+                                flows[c] = 0.0
+                                continue
                         val = getattr(comp_obj, "MolarFlow", None)
                         if val is not None and float(val) > 0.0:
                             flows[c] = float(val) * 3600.0

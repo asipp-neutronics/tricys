@@ -860,9 +860,10 @@ def eval_numeric_modifier_expr(expr: str, *, time_scale: float = 1.0) -> float |
 def _modifier_is_non_scalar(expr: str) -> bool:
     """Return True for expressions that are clearly not numeric scalars.
 
-    Strings, booleans, arrays and function calls are valid Modelica modifiers but not
+    Strings, booleans, and arrays/collections are valid Modelica modifiers but not
     numeric scalars; warning on every one of them would drown the log. Unknown
-    identifiers and malformed expressions still deserve a warning.
+    identifiers, unsupported function calls (e.g. ``sqrt(2)``), and malformed
+    expressions still deserve a warning.
     """
     if not isinstance(expr, str):
         return False
@@ -874,11 +875,13 @@ def _modifier_is_non_scalar(expr: str) -> bool:
     except SyntaxError:
         return False
     node = tree.body
-    if isinstance(node, ast.Constant) and not isinstance(node.value, (int, float)):
+    if isinstance(node, ast.Constant) and (
+        isinstance(node.value, bool) or not isinstance(node.value, (int, float))
+    ):
         return True
-    if isinstance(node, (ast.Set, ast.Dict, ast.List, ast.Tuple, ast.Call)):
+    if isinstance(node, (ast.Set, ast.Dict, ast.List, ast.Tuple)):
         return True
-    if isinstance(node, ast.Name) and node.id in ("true", "false", "True", "False"):
+    if isinstance(node, ast.Name) and node.id in ("true", "false"):
         return True
     return False
 

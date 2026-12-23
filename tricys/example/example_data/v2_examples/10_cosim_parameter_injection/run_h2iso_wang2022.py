@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -66,13 +67,13 @@ def compute_tritium_residence_time_h(
     """
     inv_dict = actual_results.get("inventory") or {}
     inv_g = float(inv_dict.get("total_grams", 0.0) or 0.0)
-    if inv_g <= 0.0:
+    if not math.isfinite(inv_g) or inv_g <= 0.0:
         if not allow_default:
             raise ValueError(
                 f"tritium inventory must be positive to derive tau_T (got {inv_g!r})"
             )
         logger.warning(
-            "tritium inventory is missing (<= 0); using explicit default tau_T=%.6g h",
+            "tritium inventory is missing (<= 0 or non-finite); using explicit default tau_T=%.6g h",
             default_tau_h,
         )
         return float(default_tau_h)
@@ -91,14 +92,14 @@ def compute_tritium_residence_time_h(
         for sp, alpha_t in _TRITIUM_STOICH_T2.items()
     )
     m_t_feed_g_h = n_t2_feed_mol_h * _TRITIUM_MOLAR_MASS_T2_G_PER_MOL
-    if m_t_feed_g_h <= 1e-12:
+    if not math.isfinite(m_t_feed_g_h) or m_t_feed_g_h <= 1e-12:
         if not allow_default:
             raise ValueError(
                 "tritium feed rate must be positive to derive tau_T "
                 f"(got {m_t_feed_g_h!r} g T/h)"
             )
         logger.warning(
-            "tritium feed rate is zero; using explicit default tau_T=%.6g h",
+            "tritium feed rate is zero or non-finite; using explicit default tau_T=%.6g h",
             default_tau_h,
         )
         return float(default_tau_h)

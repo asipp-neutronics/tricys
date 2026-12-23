@@ -318,7 +318,7 @@ class OnlineGlobalAuditor:
         processor_decay_rate: float = 0.0,
     ) -> None:
         """Run the mass balance tracking for one step."""
-        if not self.config.enabled:
+        if not self.config.enabled or not self._configured:
             return
 
         src_rate = self._sum_bindings(oms_runtime, system_name, self.src_bindings)
