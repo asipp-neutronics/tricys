@@ -90,7 +90,7 @@ If you use the TRICYS platform in scientific research or academic publications, 
 ### 4.2. V&V & Benchmark References
 The system dynamics theoretical kernel and engineering benchmark cases of TRICYS rigorously benchmark and reproduce fusion self-sufficiency theory and engineering design achievements. Please also refer to and cite the following foundational publications:
 
-- **Abdou 2021 Fusion Fuel Self-Sufficiency Benchmark** (fully reproduces the 292 discrete-point theoretical verification dataset, benchmarking *Nuclear Fusion*, 61, 013001; independently open-sourced and hosted at [`couuas/tricys_abdou_2021`](https://github.com/couuas/tricys_abdou_2021)):
+- **Abdou 2021 Fusion Fuel Self-Sufficiency Benchmark** (fully reproduces the 292 discrete-point theoretical verification dataset, benchmarking *Nuclear Fusion*, 61, 013001; the verification suite is maintained in the `tricys_benchmarks` submodule, which is hosted in a private repository and is not distributed with this public repository):
 ```bibtex
 @article{abdou2021physics,
   title = {Physics and technology considerations for the deuterium--tritium fuel cycle and conditions for tritium fuel self-sufficiency},

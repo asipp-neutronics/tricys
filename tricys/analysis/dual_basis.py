@@ -37,7 +37,10 @@ class DualBasisOptimizer:
 
         Args:
             config: Full pipeline/simulation configuration.
-            job_params: Parameter dictionary for current job.
+            job_params: Parameter dictionary for current job. ``lambda_decay`` is
+                always expressed in 1/h (default 6.422e-6 h^-1) regardless of
+                ``simulation.time_base``: the engine converts model times to hours
+                internally, so explicit overrides must also be hourly.
             job_id_prefix: Prefix string for subprocess job isolation.
             opt_cfg: Optimization configuration dictionary.
             fast_context: Precompiled Modelica simulation context.
@@ -101,8 +104,11 @@ class DualBasisOptimizer:
         )
         time_factor = 3600.0 if time_base == "second" else 1.0
 
-        default_decay = 1.7838e-9 if time_base == "second" else 6.422e-6
-        lambda_decay = float(job_params.get("lambda_decay", default_decay))
+        # The algebra below always uses hours: simulation times are divided by
+        # time_factor and doubling targets are expressed in hours. The decay
+        # coefficient must therefore also be in 1/h, regardless of model time_base.
+        # Explicit lambda_decay overrides follow this same hourly contract.
+        lambda_decay = float(job_params.get("lambda_decay", 6.422e-6))
 
         # Inner doubling times will be determined below, outer threshold resolved from df1
 

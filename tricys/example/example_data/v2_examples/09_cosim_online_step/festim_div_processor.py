@@ -57,6 +57,49 @@ def safe_float(val: Any, default: float = 0.0) -> float:
         return float(default)
 
 
+def _normalize_5d_vector(val: Any) -> list[float]:
+    """Normalize a scalar or sequence boundary input into a 5-element float list."""
+    if isinstance(val, (list, tuple, np.ndarray)):
+        arr = [safe_float(v, 0.0) for v in val]
+        if len(arr) >= 5:
+            return arr[:5]
+        return arr + [0.0] * (5 - len(arr))
+    return [safe_float(val, 0.0), 0.0, 0.0, 0.0, 0.0]
+
+
+def integrate_1d_tritium_inventory_g(
+    x_m: np.ndarray,
+    u_mob: np.ndarray,
+    u_trap: np.ndarray,
+    *,
+    area_m2: float,
+    w_thickness_m: float = 0.004,
+) -> float:
+    """Compute exact 1D P1 FEM tritium inventory (g) via spatial trapezoidal integration.
+
+    Avoids the ~2x bias of naive ``sum(mixed_u) * L / len(mixed_u)`` on non-uniform
+    meshes and mixed (mobile + trap) finite-element spaces.
+    """
+    _trapz = getattr(np, "trapezoid", getattr(np, "trapz", None))
+    x = np.asarray(x_m, dtype=float)
+    mob = np.maximum(0.0, np.asarray(u_mob, dtype=float))
+    trap = np.maximum(0.0, np.asarray(u_trap, dtype=float))
+
+    sort_idx = np.argsort(x)
+    x_s = x[sort_idx]
+    mob_s = mob[sort_idx]
+    trap_s = trap[sort_idx]
+
+    atoms_per_m2 = float(_trapz(mob_s, x_s)) if len(x_s) >= 2 else 0.0
+
+    # Trap field only exists physically inside the tungsten armor layer [0, w_thickness_m]
+    mask_w = x_s <= (w_thickness_m + 1e-6)
+    if np.count_nonzero(mask_w) >= 2:
+        atoms_per_m2 += float(_trapz(trap_s[mask_w], x_s[mask_w]))
+
+    return float(atoms_per_m2 * (area_m2 * M_T / N_A))
+
+
 class MonoblockFEMModel:
     """1D Multi-layer Monoblock FESTIM v2 FEM Transport Model (W / Cu / CuCrZr)."""
 
@@ -198,12 +241,13 @@ class MonoblockFEMModel:
         phi_coolant = abs(safe_float(self.surf_flux_coolant.value))
         to_CL_t_gh = (phi_coolant * self.area_m2 * M_T / N_A) * 3600.0
 
-        # Total retained mass inside Monoblock (g)
-        u_arr = self.model.u.x.array
-        inv_tot_g = (
-            float(np.sum(np.maximum(0.0, u_arr)))
-            * (self.area_m2 * M_T / N_A)
-            * (0.0065 / max(1, len(u_arr)))
+        # Total retained mass inside Monoblock (g) via exact 1D spatial integration
+        # over collapsed mobile and tungsten-trapped finite-element fields.
+        x_m = np.array(self.model.mesh.mesh.geometry.x[:, 0], dtype=float)
+        u_mob = np.maximum(0.0, self.model.u.sub(0).collapse().x.array)
+        u_trap = np.maximum(0.0, self.model.u.sub(1).collapse().x.array)
+        inv_tot_g = integrate_1d_tritium_inventory_g(
+            x_m, u_mob, u_trap, area_m2=self.area_m2, w_thickness_m=0.004
         )
 
         # 5-element isotope vector matching example_model to_CL[5]
@@ -246,35 +290,34 @@ class MonoblockFEMModel:
             u_trap = np.maximum(0.0, self.model.u.sub(1).collapse().x.array[sort_idx])
 
             mask_W = x_m <= 0.004001
-            mask_Cu = (x_m > 0.004001) & (x_m <= 0.005001)
-            mask_CuCrZr = x_m > 0.005001
+            mask_Cu = (x_m >= 0.003999) & (x_m <= 0.005001)
+            mask_CuCrZr = x_m >= 0.004999
 
             n_t = getattr(self.trap_W, "n", 6.3e24)
             theta = np.zeros_like(u_trap)
             theta[mask_W] = np.clip(u_trap[mask_W] / n_t, 0.0, 1.0) * 100.0
 
-            vol_W = self.area_m2 * 0.004
-            vol_Cu = self.area_m2 * 0.001
-            vol_CuCrZr = self.area_m2 * 0.0015
+            _trapz = getattr(np, "trapezoid", getattr(np, "trapz", None))
+            scale_g = self.area_m2 * M_T / N_A
 
             inv_trap_W = (
-                float(np.mean(u_trap[mask_W])) * (vol_W * M_T / N_A)
-                if np.any(mask_W)
+                float(_trapz(u_trap[mask_W], x_m[mask_W])) * scale_g
+                if np.count_nonzero(mask_W) >= 2
                 else 0.0
             )
             inv_mob_W = (
-                float(np.mean(u_mob[mask_W])) * (vol_W * M_T / N_A)
-                if np.any(mask_W)
+                float(_trapz(u_mob[mask_W], x_m[mask_W])) * scale_g
+                if np.count_nonzero(mask_W) >= 2
                 else 0.0
             )
             inv_mob_Cu = (
-                float(np.mean(u_mob[mask_Cu])) * (vol_Cu * M_T / N_A)
-                if np.any(mask_Cu)
+                float(_trapz(u_mob[mask_Cu], x_m[mask_Cu])) * scale_g
+                if np.count_nonzero(mask_Cu) >= 2
                 else 0.0
             )
             inv_mob_CuCrZr = (
-                float(np.mean(u_mob[mask_CuCrZr])) * (vol_CuCrZr * M_T / N_A)
-                if np.any(mask_CuCrZr)
+                float(_trapz(u_mob[mask_CuCrZr], x_m[mask_CuCrZr])) * scale_g
+                if np.count_nonzero(mask_CuCrZr) >= 2
                 else 0.0
             )
 
@@ -356,15 +399,32 @@ class FESTIMDivertorProcessor(AbstractTrackProcessor):
         dt_s = dt_slow_h * 3600.0
         t_h = float(request_vector.current_time_h)
 
-        # Extract incoming plasma flow from example_model.Cycle (plasma.to_Div -> div.from_plasma)
+        # Extract incoming plasma and coolant-side return streams from example_model.Cycle:
+        #   plasma.to_Div -> div.from_plasma (implanted into W armor)
+        #   coolant_pipe.to_DIV -> div.from_CL (recirculating coolant pass-through)
+        #   cps.to_DIV -> div.from_CPS (purified coolant return pass-through)
         from_plasma = request_vector.boundary_inputs.get(
             "from_plasma", [0.0, 0.0, 0.0, 0.0, 0.0]
+        )
+        from_cl_vec = _normalize_5d_vector(
+            request_vector.boundary_inputs.get("from_CL", [0.0, 0.0, 0.0, 0.0, 0.0])
+        )
+        from_cps_vec = _normalize_5d_vector(
+            request_vector.boundary_inputs.get("from_CPS", [0.0, 0.0, 0.0, 0.0, 0.0])
         )
 
         if self.fem_model is not None:
             fem_res = self.fem_model.step(from_plasma_gh=from_plasma, dt_s=dt_s)
             self.live_inventory_g = float(fem_res.get("inventory_g", 0.0))
-            to_cl_vec = fem_res.get("to_CL", [0.0, 0.0, 0.0, 0.0, 0.0])
+            fem_to_cl_vec = _normalize_5d_vector(
+                fem_res.get("to_CL", [0.0, 0.0, 0.0, 0.0, 0.0])
+            )
+            # Conserve coolant-channel return flows (from_CL + from_CPS) alongside
+            # tritium permeating across the W/Cu/CuCrZr monoblock wall.
+            to_cl_vec = [
+                float(fem_to_cl_vec[i] + from_cl_vec[i] + from_cps_vec[i])
+                for i in range(5)
+            ]
 
             # Record time series history
             t_flow_gh = safe_float(
@@ -378,6 +438,8 @@ class FESTIMDivertorProcessor(AbstractTrackProcessor):
                     "time_h": t_h,
                     "inventory_g": self.live_inventory_g,
                     "to_CL_gh": float(to_cl_vec[0]),
+                    "permeation_gh": float(fem_to_cl_vec[0]),
+                    "coolant_return_gh": float(from_cl_vec[0] + from_cps_vec[0]),
                     "plasma_in_gh": t_flow_gh,
                 }
             )
@@ -396,8 +458,12 @@ class FESTIMDivertorProcessor(AbstractTrackProcessor):
                 }
             )
 
-        # Neutral zero fallback if uninitialized
-        return TrackResult(outputs={"to_CL": [0.0, 0.0, 0.0, 0.0, 0.0]})
+        # Conservative pass-through fallback if FEM uninitialized
+        return TrackResult(
+            outputs={
+                "to_CL": [float(from_cl_vec[i] + from_cps_vec[i]) for i in range(5)]
+            }
+        )
 
     def finalize(self) -> None:
         logger.info(

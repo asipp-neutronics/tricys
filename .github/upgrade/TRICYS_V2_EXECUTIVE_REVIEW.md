@@ -3,6 +3,8 @@
 > **呈送**：系统总体部 / 聚变工程软件研发部领导与技术委员会  
 > **版本**：TRICYS V2.0 (Milestone: Stage 0 ~ Stage 4 Completed, Stage 5 In Progress)  
 > **核心主题**：底层流水线微内核、双轨配置规范体系、模型中心化闭环 Agent-Skill、云原生全栈融合容器底座、协同仿真三大范式与工业级双重学术基准
+>
+> **注（2026-12）**：本文为 V2.0 阶段性历史评审记录。文中提及的 `tricys_abdou_2021` 子模块已更名为 `tricys_benchmarks`（私有仓库，不随公开仓分发；包含 Abdou 2021 与 Jin 2026 CFEDR 基准套件），当前仓库配置以 `.gitmodules` 为准。
 
 ---
 

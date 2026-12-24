@@ -16,7 +16,9 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import math
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -32,10 +34,155 @@ logger = logging.getLogger("h2iso_wang2022")
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 
+# Tritium stoichiometry per diatomic molecule (mol T2 equivalent per mol species)
+_TRITIUM_STOICH_T2: dict[str, float] = {
+    "H2": 0.0,
+    "HD": 0.0,
+    "HT": 0.5,
+    "D2": 0.0,
+    "DT": 0.5,
+    "T2": 1.0,
+}
+_TRITIUM_MOLAR_MASS_T2_G_PER_MOL = 6.03209856
 
-def extract_flowsheet_column_data(solver: Any, res: Any) -> dict[str, Any]:
-    """Extract column results and stream properties from a solved flowsheet."""
+
+def compute_tritium_residence_time_h(
+    actual_results: dict[str, Any],
+    *,
+    min_tau_h: float = 0.005,
+    max_tau_h: float = 20.0,
+    default_tau_h: float = 0.05,
+    allow_default: bool = False,
+) -> float:
+    """Compute physical tritium residence time ``tau_T = M_T_holdup / m_T_feed`` (h).
+
+    Divides pure-tritium column inventory (g T) by the pure-tritium mass feed rate
+    (g T / h) rather than total H+D+T mass flow, avoiding up to 67x dilution bias
+    on tritium-lean columns (e.g. ISS-O CD1 / ISS-I CD4).
+
+    When the inventory or the tritium feed is missing, a default value can hide a
+    failed flowsheet solve behind a plausible-looking override file. Such cases
+    raise ``ValueError`` unless the caller explicitly opts in with
+    ``allow_default=True``.
+    """
+    inv_dict = actual_results.get("inventory") or {}
+    inv_g = float(inv_dict.get("total_grams", 0.0) or 0.0)
+    if not math.isfinite(inv_g) or inv_g <= 0.0:
+        if not allow_default:
+            raise ValueError(
+                f"tritium inventory must be positive to derive tau_T (got {inv_g!r})"
+            )
+        logger.warning(
+            "tritium inventory is missing (<= 0 or non-finite); using explicit default tau_T=%.6g h",
+            default_tau_h,
+        )
+        return float(default_tau_h)
+
+    top_flow = float(actual_results.get("top_flow_mol_h", 0.0) or 0.0)
+    bot_flow = float(actual_results.get("bottom_flow_mol_h", 0.0) or 0.0)
+    top_comp = actual_results.get("top_composition") or {}
+    bot_comp = actual_results.get("bottom_composition") or {}
+
+    n_t2_feed_mol_h = sum(
+        (
+            float(top_comp.get(sp, 0.0) or 0.0) * top_flow
+            + float(bot_comp.get(sp, 0.0) or 0.0) * bot_flow
+        )
+        * alpha_t
+        for sp, alpha_t in _TRITIUM_STOICH_T2.items()
+    )
+    m_t_feed_g_h = n_t2_feed_mol_h * _TRITIUM_MOLAR_MASS_T2_G_PER_MOL
+    if not math.isfinite(m_t_feed_g_h) or m_t_feed_g_h <= 1e-12:
+        if not allow_default:
+            raise ValueError(
+                "tritium feed rate must be positive to derive tau_T "
+                f"(got {m_t_feed_g_h!r} g T/h)"
+            )
+        logger.warning(
+            "tritium feed rate is zero or non-finite; using explicit default tau_T=%.6g h",
+            default_tau_h,
+        )
+        return float(default_tau_h)
+
+    tau_h = inv_g / m_t_feed_g_h
+    return float(max(min_tau_h, min(tau_h, max_tau_h)))
+
+
+def patch_override_tau_tritium(
+    override_content: str,
+    issi_data: dict[str, Any],
+    isso_data: dict[str, Any],
+    *,
+    i_iss_prefix: str = "i_iss.core",
+    o_iss_prefix: str = "o_iss.core",
+) -> str:
+    """Replace column ``*.tau=...`` entries in override text with tritium-basis ``tau_T``."""
+    tau_map: dict[str, float] = {}
+    for prefix, data in ((o_iss_prefix, isso_data), (i_iss_prefix, issi_data)):
+        for col_name, col_entry in (data.get("columns") or {}).items():
+            actual = col_entry.get("actual_results") or {}
+            inv_g = float(
+                (actual.get("inventory") or {}).get("total_grams", 0.0) or 0.0
+            )
+            if inv_g > 0.0:
+                tau_map[f"{prefix}.{col_name}.tau"] = compute_tritium_residence_time_h(
+                    actual
+                )
+            else:
+                logger.warning(
+                    "Column %s.%s has no tritium inventory; leaving its existing tau "
+                    "override untouched.",
+                    prefix,
+                    col_name,
+                )
+
+    if not tau_map:
+        return override_content
+
+    patched_lines: list[str] = []
+    seen: set[str] = set()
+    for line in override_content.splitlines():
+        m = re.match(r"^(\s*([A-Za-z0-9_.]+\.tau)\s*=\s*)([^/\s]+)(.*)$", line)
+        if m and m.group(2) in tau_map:
+            key = m.group(2)
+            seen.add(key)
+            patched_lines.append(f"{m.group(1)}{tau_map[key]:.6f}{m.group(4)}")
+        else:
+            patched_lines.append(line)
+
+    missing = [k for k in tau_map if k not in seen]
+    if missing:
+        patched_lines.append("")
+        patched_lines.append(
+            "// Tritium-basis residence times (tau_T = M_T_holdup / m_T_feed)"
+        )
+        for key in missing:
+            patched_lines.append(f"{key}={tau_map[key]:.6f}")
+
+    return "\n".join(patched_lines) + ("\n" if override_content.endswith("\n") else "")
+
+
+def extract_flowsheet_column_data(
+    solver: Any, res: Any, cfg: Any | None = None
+) -> dict[str, Any]:
+    """Extract column results, stream properties, and converged tritium holdup."""
     from h2iso.species import SPECIES_ORDER
+
+    inv_by_col: dict[str, tuple[float, float]] = {}
+    if cfg is not None:
+        try:
+            from h2iso.inventory.calculator import evaluate_flowsheet_inventory
+
+            fs_inv = evaluate_flowsheet_inventory(res, cfg)
+        except Exception as exc:
+            raise RuntimeError(
+                f"Could not evaluate h2iso column inventory: {exc}"
+            ) from exc
+        for cname, cinv in (getattr(fs_inv, "columns", {}) or {}).items():
+            inv_by_col[cname] = (
+                float(getattr(cinv, "total_grams", 0.0)),
+                float(getattr(cinv, "total_mol", 0.0)),
+            )
 
     data: dict[str, Any] = {"columns": {}}
     for col_name, col_res in res.column_results.items():
@@ -61,19 +208,33 @@ def extract_flowsheet_column_data(solver: Any, res: Any) -> dict[str, Any]:
             float(col_res.T_profile[-1]) if hasattr(col_res, "T_profile") else 25.0
         )
 
-        data["columns"][col_name] = {
-            "actual_results": {
-                "top_flow_mol_h": top_flow,
-                "bottom_flow_mol_h": bot_flow,
-                "top_composition": top_comp,
-                "bottom_composition": bot_comp,
-                "temperatures": {
-                    "top_K": T_top,
-                    "bottom_K": T_bottom,
-                },
-                "inventory": {"total_grams": 0.0},
-            }
+        inv_grams, inv_mol = inv_by_col.get(col_name, (0.0, 0.0))
+        actual_results: dict[str, Any] = {
+            "top_flow_mol_h": top_flow,
+            "bottom_flow_mol_h": bot_flow,
+            "top_composition": top_comp,
+            "bottom_composition": bot_comp,
+            "temperatures": {
+                "top_K": T_top,
+                "bottom_K": T_bottom,
+            },
+            "inventory": {
+                "total_grams": inv_grams,
+                "total_mol": inv_mol,
+            },
         }
+        actual_results["tau_tritium_h"] = None
+        try:
+            actual_results["tau_tritium_h"] = compute_tritium_residence_time_h(
+                actual_results
+            )
+        except ValueError as exc:
+            logger.warning(
+                "Column %s: %s; tau_tritium_h left unset (no default is fabricated).",
+                col_name,
+                exc,
+            )
+        data["columns"][col_name] = {"actual_results": actual_results}
     return data
 
 
@@ -113,7 +274,7 @@ def solve_wang2022_flowsheets(
         f"      ISS-O solve finished: converged={isso_res.converged}, "
         f"iterations={isso_res.iterations}, residual={isso_res.tear_residual:.2e}"
     )
-    isso_data = extract_flowsheet_column_data(isso_solver, isso_res)
+    isso_data = extract_flowsheet_column_data(isso_solver, isso_res, cfg=isso_cfg)
 
     # 2. Solve ISS-I (Inner loop, 4 columns: CD1, CD2, CD3, CD4 + 2 equilibrators)
     logger.info(f"[2/2] Loading ISS-I flowsheet configuration: {issi_path.name}")
@@ -135,7 +296,7 @@ def solve_wang2022_flowsheets(
         f"      ISS-I solve finished: converged={issi_res.converged}, "
         f"iterations={issi_res.iterations}, residual={issi_res.tear_residual:.2e}"
     )
-    issi_data = extract_flowsheet_column_data(issi_solver, issi_res)
+    issi_data = extract_flowsheet_column_data(issi_solver, issi_res, cfg=issi_cfg)
 
     return issi_data, isso_data
 
@@ -217,6 +378,13 @@ def generate_parameter_overrides(
         override_content = generate_cycle_override_file(
             issi_results=issi_data,
             isso_results=isso_data,
+            o_iss_prefix="o_iss.core",
+            i_iss_prefix="i_iss.core",
+        )
+        override_content = patch_override_tau_tritium(
+            override_content,
+            issi_data=issi_data,
+            isso_data=isso_data,
             o_iss_prefix="o_iss.core",
             i_iss_prefix="i_iss.core",
         )

@@ -90,7 +90,7 @@ tricys example --run 1
 ### 4.2. 理论验证与基准对标文献 (V&V & Benchmark References)
 TRICYS 的系统动力学理论内核与工程基准算例严格对标并复现了聚变自持理论与工程设计成果，请同时参阅并引用以下基础文献：
 
-- **Abdou 2021 聚变燃料自持基准**（完整复现 292 个离散点理论验证数据集，对标 *Nuclear Fusion*, 61, 013001，独立开源托管于 [`couuas/tricys_abdou_2021`](https://github.com/couuas/tricys_abdou_2021)）：
+- **Abdou 2021 聚变燃料自持基准**（完整复现 292 个离散点理论验证数据集，对标 *Nuclear Fusion*, 61, 013001；验证套件在 `tricys_benchmarks` 子模块中维护，该子模块托管于私有仓库，不随本公开仓分发）：
 ```bibtex
 @article{abdou2021physics,
   title = {Physics and technology considerations for the deuterium--tritium fuel cycle and conditions for tritium fuel self-sufficiency},
