@@ -10,7 +10,7 @@ on:
 jobs:
   core-regression-and-dag:
     name: 1. Core Unit Tests & V2 Examples DAG Validation
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, p5820]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -37,7 +37,7 @@ jobs:
 
   container-physics-simulation:
     name: 2. Container Multi-Physics Environment Validation
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, p5820]
     container:
       image: ghcr.io/asipp-neutronics/tricys:latest
       options: --user root
