@@ -27,7 +27,7 @@ jobs:
           pip install -r requirements.txt pytest
           pip install -e . --no-deps
 
-      - name: Run 42 Regression & Unit Tests (build_test)
+      - name: Run Core Regression & Unit Tests (build_test)
         run: |
           pytest -v -m build_test test
 

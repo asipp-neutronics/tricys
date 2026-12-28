@@ -169,7 +169,7 @@ class DiagnosticsClassifier:
                 else "Solver integration failed to converge; step size dropped below minimum threshold."
             )
 
-            current_solver = ctx.get("solver", "dassl")
+            current_solver = ctx.get("method", ctx.get("solver", "dassl"))
             alt_solver = "ida" if current_solver == "dassl" else "dassl"
             relaxed_tol = round(float(ctx.get("tolerance", 1e-6)) * 10, 9)
 
@@ -183,7 +183,7 @@ class DiagnosticsClassifier:
                 suggested_fix=SuggestedFix(
                     action="adjust_solver",
                     modifications={
-                        "scenario.solver": alt_solver,
+                        "scenario.method": alt_solver,
                         "scenario.tolerance": relaxed_tol,
                     },
                     explanation=(

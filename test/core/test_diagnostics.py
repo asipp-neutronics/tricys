@@ -60,7 +60,7 @@ def test_level_3_solver_divergence_and_underflow():
     assert record1.error_code == "ERR_SOLVER_STEP_UNDERFLOW"
     assert record1.suggested_fix is not None
     assert record1.suggested_fix.action == "adjust_solver"
-    assert record1.suggested_fix.modifications.get("scenario.solver") == "ida"
+    assert record1.suggested_fix.modifications.get("scenario.method") == "ida"
     assert record1.suggested_fix.modifications.get(
         "scenario.tolerance"
     ) == pytest.approx(1e-5)

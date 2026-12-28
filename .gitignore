@@ -47,6 +47,7 @@ cfedr/*
 
 # Ignore mkdocs site directory
 site/
+site_v2/
 
 # Ignore tricys_backend submodule
 tricys_backend/*
