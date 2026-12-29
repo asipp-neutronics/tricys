@@ -26,9 +26,9 @@ Developing and regression-testing custom plugins requires zero OpenModelica comp
 
 ---
 
-## 3. Native AI Agent Anti-Hallucination & Self-Healing Loop (`skills/tricys-agent`)
+## 3. Official Companion Agent Anti-Hallucination & Self-Healing Loop (`skills/tricys-agent`)
 
-Across its machine-readable CLI protocol and bundled agent skill package (`skills/tricys-agent/SKILL.md` + 5 physics/co-sim/container manuals + 12 canonical YAML templates), TRICYS V2.0 implements a **zero-hallucination, self-healing seven-step engineering loop**:
+Across its machine-readable CLI protocol and official companion skill package (`skills/tricys-agent/SKILL.md` + 6 reference manuals covering physics, multi-model adaptation, co-sim, containers, and plugins + 13 universal placeholder-driven YAML templates), TRICYS V2.0 establishes a clear **TRICYS Platform vs. Companion Agent responsibility split**, a 3-tier model applicability boundary (Tier 1/2/3), a 7-step simulation loop, and a 6-step safe Modelica refactoring protocol:
 
 ```mermaid
 flowchart LR
@@ -41,5 +41,5 @@ flowchart LR
     S5 -->|"Success (exit 0)"| S7["7. Deliver<br>Verify mass audit & tri-format report"]
 ```
 
-- **Zero-Hallucination Symbol Contract**: Agents must run `tricys model inspect --json` before authoring any Schema 2.0 YAML so every parameter and inventory name comes from live model introspection rather than memory;
-- **Four-Tier Diagnostics Barrier (`DiagnosticsBarrier`)**: When `--diagnose` captures an exception, `tricys/core/diagnostics.py` classifies failures across Level 1 (config validation), Level 2 (Modelica compilation), Level 3 (solver divergence/negative inventory—emitting actionable `"scenario.method"` and `"scenario.tolerance"` patches), and Level 4 (mass conservation violation), writing `diagnostics.json` in the current working directory for automated patching and retry (see [4-Tier Self-Healing & Diagnostics](../reference/self_healing_tree.md)).
+- **Zero-Hallucination & Live Compiler Gate**: Agents must run `tricys model inspect [--aux-file ...] --json` before authoring any Schema 2.0 YAML (extracting categorized states and inherited parameters) and `tricys model review --omc-check --json` after editing `.mo` files to verify equation/variable balance;
+- **Four-Tier Diagnostics Barrier (`DiagnosticsBarrier`)**: When `--diagnose` captures an exception, `tricys/core/diagnostics.py` classifies failures across Level 1 (config validation), Level 2 (Modelica compilation), Level 3 (solver divergence/negative inventory—emitting actionable `"scenario.method"` and `"scenario.tolerance"` patches), and Level 4 (`ERR_MODEL_TERMINATE` guard stops and `ERR_MASS_BALANCE_VIOLATION` conservation breaches), writing `diagnostics.json` in the current working directory for automated patching and retry (see [4-Tier Self-Healing & Diagnostics](../reference/self_healing_tree.md)).

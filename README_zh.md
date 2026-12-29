@@ -131,13 +131,14 @@ TRICYS V2.0 构建了完整的 **三层 V&V 基准体系**（伴随基准套件�
 
 ---
 
-## AI Coding Agent 技能包
+## AI Coding Agent 技能包（官方配套 Agent）
 
-仓库原生随附 [`skills/tricys-agent/`](./skills/tricys-agent/SKILL.md) 技能包，开箱适配 Antigravity、Claude Code、Cursor、Codex、Gemini CLI 等主流 AI Coding Agent：
+仓库原生随附 TRICYS 官方配套 AI Agent 技能包 [`skills/tricys-agent/`](./skills/tricys-agent/SKILL.md)，开箱适配 Antigravity、Claude Code、Cursor、Codex、Gemini CLI 等主流客户端。**`tricys-agent` 定位为 TRICYS 平台的官方操作接口，严格通过平台标准工具链完成任务，严禁绕开平台手搓零散脚本**：
 
-- **零变量幻觉纪律**：强制先执行 `tricys model review --json` 与 `tricys model inspect --json`，再基于实测符号合成 Schema 2.0 YAML。
-- **插件自治与自愈闭环**：毫秒级内存沙箱自检外部插件（`tricys plugin test --json`），挂载 `--diagnose` 自动解析 `diagnostics.json` 分级修补直至收敛。
-- **渐进式资产包**：内置 5 份物理/协同/容器/插件参考手册（`skills/tricys-agent/references/`）与 12 份标准 YAML 模板（`skills/tricys-agent/templates/`）。
+- **明确边界与改模安全协议**：内置**三级模型适用边界契约**（Tier 1 原生全闭环 / Tier 2 协同扩展 / Tier 3 越界交接）与 **Modelica 安全修改六步协议**（基线锁存 → 最小修改 → `--omc-check` 实编译门禁 → 守恒回归 → 开关消融 → 文档与测试同步）。
+- **零幻觉多文件自省与三轨时基审查**：强制先执行 `tricys model review [--aux-file ...] [--profile ssp] [--omc-check] --json` 与 `tricys model inspect --json`（支持目录型 `package.mo`、递归 `extends`、三轨 SI 秒制与状态语义分类），再基于实测符号合成 Schema 2.0 YAML。
+- **插件自治、守恒熔断与自愈闭环**：毫秒级内存沙箱自检外部插件（`tricys plugin test --json`），支持离线 `warn_threshold_g` / `kill_threshold_g` 质量审计与 `--diagnose` 四级诊断自愈（含 `ERR_MODEL_TERMINATE` 主动终止识别）。
+- **全通用渐进式资产包**：内置 **6 份领域参考手册**（`skills/tricys-agent/references/`）与 **13 份全占位符通用 Schema 2.0 模板**（`skills/tricys-agent/templates/`，含多文件 `aux_files` 与 `override_file`/`SHA-256` 标定模板）。
 
 ---
 

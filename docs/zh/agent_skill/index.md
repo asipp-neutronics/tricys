@@ -1,11 +1,16 @@
-# TRICYS AgentSkill（`skills/tricys-agent`）
+# TRICYS 官方配套 AgentSkill（`skills/tricys-agent`）
 
-TRICYS V2.0 原生内置面向 AI Coding Agent 的标准技能包 **`skills/tricys-agent`**——将通用大模型（Antigravity、Claude Code、Cursor、Codex、Gemini CLI 等）转化为具备**聚变物理常识、零变量幻觉纪律、插件自主开发与异常四级自愈能力**的「聚变堆氚燃料循环仿真工程师」。
+**`skills/tricys-agent` 是 TRICYS V2.0 的官方配套 AI Agent（Companion Agent）技能包**——并非独立于平台之外的通用脚本生成器，而是连接科研人员与 TRICYS 平台的专业工程操作接口，将通用大模型（Antigravity、Claude Code、Cursor、Codex、Gemini CLI 等）约束在 TRICYS 原生 CLI、Schema 2.0 DSL、实编译审查、AST 沙箱插件与诊断自愈闭环之内。
+
+| 角色 | 核心职责与交互红线 |
+| :--- | :--- |
+| **TRICYS 平台（计算与工程底座）** | 提供确定性的 OpenModelica 编译仿真引擎、Schema 2.0 校验、静态与 `--omc-check` 审查、深度自省、三大协同引擎、离线/在线质量守恒审计、HDF5 看板与三格式工程报告 |
+| **`tricys-agent`（官方配套 Agent）** | 将自然语言科研意图与任意合规 Modelica 模型零幻觉地翻译为 TRICYS 标准工具链调用，把控建模修改、配置合成、插件扩展与异常自愈；**严禁绕开 TRICYS 平台手搓零散 `omc` 脚本** |
 
 ```mermaid
 flowchart LR
-    Prompt["自然语言科研需求"] --> Skill["tricys-agent Skill<br>(八大防幻觉纪律 + 6 份手册 + 13 份模板)"]
-    Skill --> Rev["1-3. Review / Remediate / Introspect<br>tricys model review & inspect --json"]
+    Prompt["自然语言科研需求"] --> Skill["tricys-agent 配套 Agent<br>(三级边界 + 八大纪律 + 6 份手册 + 13 份模板)"]
+    Skill --> Rev["1-3. Review / Remediate / Introspect<br>tricys model review --omc-check & inspect --json"]
     Rev --> Syn["4. Synthesize & Validate<br>Schema 2.0 YAML + AST 沙箱插件"]
     Syn --> Run["5. Execute<br>tricys run --diagnose"]
     Run -->|"异常 (exit 1)"| Heal["6. Self-Heal<br>解析 diagnostics.json 自动修补重试"]

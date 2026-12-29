@@ -52,6 +52,9 @@ With `tricys-agent` active, you can delegate end-to-end engineering campaigns di
 ### Scenario D: Multi-Scale Co-Simulation Setup
 > "Wire `i_iss` into `parameter_injection` co-simulation with `h2iso`, validate strict port causality and Schema 2.0 rules, and run the coupled workflow."
 
+### Scenario E: Safe Modelica Editing & Multi-File Calibrated Runs
+> "Add a backward-compatible guard toggle to my directory package `MyReactor/package.mo`, verify equation/variable balance with `tricys model review --omc-check --json`, and run Template 13 with `aux_files`, `override_file` + SHA-256 verification, ablation checks, and mass-balance auditing."
+
 ---
 
 ## 3. Machine-Readable CLI Primitives
@@ -60,8 +63,8 @@ The skill relies on deterministic, JSON-first CLI contracts (see [CLI Protocol R
 
 | Stage | Command | Machine-Readable Contract |
 | :--- | :--- | :--- |
-| **Static Review** | `tricys model review <mo> <Model> --json` | Structured findings for time base, mass conservation, init & schema |
-| **Introspection** | `tricys model inspect <mo> <Model> --json` | 100% live-extracted parameters, inventory states & flow rates |
+| **Static & Live Review** | `tricys model review <mo\|package.mo> <Model> [--aux-file <dep.mo>] [--profile ssp] [--omc-check] --json` | Structured findings for 3-track SI time base, conservation, init & `OMC_CHECK_PASSED/FAILED` |
+| **Multi-File Introspection** | `tricys model inspect <mo\|package.mo> <Model> [--aux-file <dep.mo>] --json` | 100% live-extracted parameters, categorized (`category`/`fixed`) inventories & flow rates |
 | **Validation** | `tricys validate -c run_case.yaml` | Schema 2.0 type checks & co-sim paradigm guardrails |
 | **Plugin Sandbox** | `tricys plugin test plugins/my_plugin.py --json` | Millisecond in-memory mock harness + AST security scan |
 | **Diagnosed Run** | `tricys run -c run_case.yaml --diagnose` | Non-zero exit (`1`) on failure with structured `diagnostics.json` |

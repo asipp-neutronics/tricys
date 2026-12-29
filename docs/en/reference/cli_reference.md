@@ -11,8 +11,8 @@ TRICYS V2.0 provides a unified, machine-readable command-line interface `tricys`
 | `tricys run -c <cfg>` | Execute a Schema 2.0 (or V1-compatible) task (`simulate`, `sweep`, `sensitivity`, `cosim`, `optimize`) | `--diagnose`, `--enhanced`, `--turbo`, `--csv` |
 | `tricys validate -c <cfg>` | Statically validate Schema 2.0 syntax, field types, and plugin safety | Exit `0` on valid config; structured error on `stderr` |
 | `tricys compile -c <cfg>` | Compile declarative Schema 2.0 1:1 into an explicit DAG `pipeline` | `-o <file>`, `--json` |
-| `tricys model review <mo> <Model>` | Static health audit (time base, conservation streams, initial values) | `--json`, `--patch-output <file>`, `--apply-patch` |
-| `tricys model inspect <mo> <Model>` | Deep introspection of verified parameters, inventories, and flow rates | `--json`, `-o <file>` |
+| `tricys model review <mo\|package.mo> <Model>` | Static & live compiler audit (3-track SI time base, conservation, init, SSP, `checkModel`) | `--aux-file <dep.mo>`, `--profile standard\|ssp`, `--omc-check`, `--json`, `--patch-output <file>`, `--apply-patch` |
+| `tricys model inspect <mo\|package.mo> <Model>` | Multi-file & `extends` deep introspection of parameters, categorized inventories & flows | `--aux-file <dep.mo>`, `--json`, `-o <file>` |
 | `tricys parse <mo> <Model>` | Parse a Modelica model and emit parameter metadata as JSON | Scriptable parameter extraction |
 | `tricys plugin list` | List all registered preprocess, engine, and postprocess plugins & aliases | `--json` (capability manifest) |
 | `tricys plugin info <name>` | Inspect metadata, input requirements, artifacts, and parameter schema | `--json` |
@@ -43,20 +43,21 @@ tricys run -c <config.yaml|yml|json> [--enhanced] [--turbo] [--csv] [--diagnose]
 !!! note "Strict Failure Propagation"
     If any job in a run, sweep, or co-simulation fails, the engine raises `JobExecutionError` and exits non-zero, preventing silent partial-result false greens.
 
-### 2.2 `tricys model` (Anti-Hallucination Introspection & Review)
+### 2.2 `tricys model` (Anti-Hallucination Introspection & Live Compiler Review)
 
 ```bash
-# 1. Static audit with optional remediation patch
-tricys model review path/to/model.mo MyPkg.Cycle --json
+# 1. Static + live compiler audit (supports directory package.mo, --aux-file, --profile ssp, --omc-check)
+tricys model review path/to/model.mo MyPkg.Cycle --omc-check --json
+tricys model review path/to/pkg/package.mo MyPkg.Cycle --aux-file dep.mo --profile ssp --omc-check --json
 tricys model review path/to/model.mo MyPkg.Cycle --patch-output fix.patch
 tricys model review path/to/model.mo MyPkg.Cycle --apply-patch
 
-# 2. Deep symbol introspection (recommended before authoring YAML configs)
-tricys model inspect path/to/model.mo MyPkg.Cycle --json -o model_schema.json
+# 2. Deep multi-file symbol introspection (recommended before authoring YAML configs)
+tricys model inspect path/to/model.mo MyPkg.Cycle [--aux-file dep.mo] --json -o model_schema.json
 ```
 
-- `model review --json` emits `model_name`, `status` (`PASS` / `WARN` / `FAIL`), `summary`, and `findings` (`severity`, `code`, `component`, `message`, `suggestion`).
-- `model inspect --json` emits verified `parameters`, `inventories`, `flow_rates`, and `default_experiment` as the single source of truth for `variableFilter` and `task.parameters`.
+- `model review --json` emits `model_name`, `status` (`PASS` / `WARNING` / `FAIL`), `summary`, and `findings` (covering 3-track SI time base, `FROZEN_BASELINE_MODEL` notices, and `--omc-check` equation/variable balance `OMC_CHECK_PASSED/FAILED`).
+- `model inspect --json` recursively resolves `extends` chains and emits verified `parameters`, `inventories` (with `category` and `fixed` metadata), `flow_rates`, and `experiment`.
 
 ### 2.3 `tricys plugin` (Plugin Lifecycle Toolchain)
 

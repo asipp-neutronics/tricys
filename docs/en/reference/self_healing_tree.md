@@ -28,7 +28,8 @@ flowchart TD
 | **`LEVEL_2_MODELICA`** | `ERR_MODELICA_COMPILE` | `patch_modelica` | `Modelica`, `CompilationFailed`, `CompilerError`, `loadFile`, `buildModel`, `syntax error` | Run `tricys model review <mo> <Model> --json` and patch `.mo` syntax or port connections at the reported line |
 | **`LEVEL_3_SOLVER`** | `ERR_SOLVER_STEP_UNDERFLOW` | `adjust_solver` | `dassl`, `step size`, `underflow`, `convergence`, `singularity` | Switch solver (`dassl` ↔ `ida`) and relax `scenario.tolerance` (default auto-suggestion `×10`) |
 | **`LEVEL_3_SOLVER`** | `ERR_NEGATIVE_INVENTORY` | `adjust_solver` | Message contains `negative inventory` | Increase startup inventory $I_S^0$, verify burn rate / duty factor, or switch stiff solver |
-| **`LEVEL_4_PHYSICS`** | `ERR_MASS_BALANCE_VIOLATION` | `check_streams` | Message contains `conservation`, `mass balance`, `residual` | Audit `decay_rate`, `leak_rate`, transfer efficiencies, and `task.auditor.patterns` |
+| **`LEVEL_4_PHYSICS`** | `ERR_MODEL_TERMINATE` | `override_guard_parameter` | Message contains `terminate(`, `simulation terminated`, or model guard stop | Distinguish intentional `when/terminate()` safety/doubling guards from solver crashes; override guard parameters only when physically intended |
+| **`LEVEL_4_PHYSICS`** | `ERR_MASS_BALANCE_VIOLATION` | `check_streams` | Message contains `conservation`, `mass balance`, `residual` (including offline `kill_threshold_g` breaches) | Audit `rate_time_unit`, `exclude_patterns`, `decay_rate`/`leak_rate`, and `task.auditor.patterns` |
 | **`UNKNOWN` / Runtime** | `ERR_RUNTIME_EXECUTION` *(or `SecurityValidationError`)* | `inspect_logs` | Unclassified runtime exceptions or plugin AST sandbox violations | Inspect `traceback_summary`; for external plugins, run `tricys plugin test <file.py> --json` and remove forbidden imports/calls |
 
 ---

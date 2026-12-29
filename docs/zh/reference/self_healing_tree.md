@@ -28,7 +28,8 @@ flowchart TD
 | **`LEVEL_2_MODELICA`** | `ERR_MODELICA_COMPILE` | `patch_modelica` | `Modelica`、`CompilationFailed`、`CompilerError`、`loadFile`、`buildModel`、`syntax error` | 运行 `tricys model review <mo> <Model> --json`，按报错行号修补 `.mo` 语法或端口连线 |
 | **`LEVEL_3_SOLVER`** | `ERR_SOLVER_STEP_UNDERFLOW` | `adjust_solver` | `dassl`、`step size`、`underflow`、`convergence`、`singularity` | 切换求解器（`dassl` ↔ `ida`）并放宽 `scenario.tolerance`（默认自动建议 `×10`） |
 | **`LEVEL_3_SOLVER`** | `ERR_NEGATIVE_INVENTORY` | `adjust_solver` | 异常信息包含 `negative inventory` | 检查启动装填量 $I_S^0$、燃烧率或脉冲占空比，并收紧/切换刚性求解器防止下冲 |
-| **`LEVEL_4_PHYSICS`** | `ERR_MASS_BALANCE_VIOLATION` | `check_streams` | 异常信息包含 `conservation`、`mass balance`、`residual` | 核查 `decay_rate`、`leak_rate` 及子系统传质收率闭合性，检查 `task.auditor.patterns` |
+| **`LEVEL_4_PHYSICS`** | `ERR_MODEL_TERMINATE` | `override_guard_parameter` | 异常信息包含 `terminate(`、`simulation terminated`、倍增停机或限值早停 | 区分工程保护达标截断与数值崩溃；确认长周期物理意图后按需覆写保护阈值或开关参数 |
+| **`LEVEL_4_PHYSICS`** | `ERR_MASS_BALANCE_VIOLATION` | `check_streams` | 异常信息包含 `conservation`、`mass balance`、`residual`（含离线审计超 `kill_threshold_g`） | 核查 `rate_time_unit`、`exclude_patterns`、`decay_rate`/`leak_rate` 及子系统传质收率闭合性 |
 | **`UNKNOWN` / Runtime** | `ERR_RUNTIME_EXECUTION` *(或插件 AST `SecurityValidationError`)* | `inspect_logs` | 其他未分类运行时异常或外部插件 AST 安全违规 | 检查 `traceback_summary`；若为外部插件，运行 `tricys plugin test <file.py> --json` 移除禁用导入/调用 |
 
 ---

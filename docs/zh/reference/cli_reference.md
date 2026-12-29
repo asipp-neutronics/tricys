@@ -11,8 +11,8 @@ TRICYS V2.0 提供面向工程自动化与 AI Coding Agent 的统一命令行入
 | `tricys run -c <cfg>` | 执行 Schema 2.0（或 V1 兼容）仿真/扫参/敏度/协同/优化任务 | `--diagnose`, `--enhanced`, `--turbo`, `--csv` |
 | `tricys validate -c <cfg>` | 静态校验 Schema 2.0 语法、字段类型与插件安全 | 退出码 `0` 表示通过，失败输出结构化错误至 `stderr` |
 | `tricys compile -c <cfg>` | 将声明式 Schema 2.0 1:1 编译展开为显式 DAG `pipeline` | `-o <file>`, `--json` |
-| `tricys model review <mo> <Model>` | 静态体检（时基、守恒流股、初值与规范合规性） | `--json`, `--patch-output <file>`, `--apply-patch` |
-| `tricys model inspect <mo> <Model>` | 深度自省模型真实参数、存量与流率符号（杜绝变量幻觉） | `--json`, `-o <file>` |
+| `tricys model review <mo\|package.mo> <Model>` | 静态与实编译体检（三轨时基、守恒流股、初值、SSP 拓扑与 `checkModel`） | `--aux-file <dep.mo>`, `--profile standard\|ssp`, `--omc-check`, `--json`, `--patch-output <file>`, `--apply-patch` |
+| `tricys model inspect <mo\|package.mo> <Model>` | 跨文件与继承链深度自省参数、带 `category`/`fixed` 分类的存量与流率 | `--aux-file <dep.mo>`, `--json`, `-o <file>` |
 | `tricys parse <mo> <Model>` | 解析 Modelica 模型并输出参数 JSON | 兼容脚本化参数提取 |
 | `tricys plugin list` | 查询所有已注册前处理、引擎、后处理插件与别名 | `--json`（返回能力清单字典） |
 | `tricys plugin info <name>` | 查看单个插件元数据、输入需求、产物与参数 Schema | `--json` |
@@ -43,20 +43,21 @@ tricys run -c <config.yaml|yml|json> [--enhanced] [--turbo] [--csv] [--diagnose]
 !!! note "任务失败传播策略"
     任一仿真作业失败时，仿真引擎抛出 `JobExecutionError` 并导致 CLI 返回非零退出码，杜绝“部分工况静默丢失却绿灯通过”的假阳性。
 
-### 2.2 `tricys model`（防幻觉自省与静态体检）
+### 2.2 `tricys model`（防幻觉自省与静态/实编译体检）
 
 ```bash
-# 1. 静态健康审计（含自动修补补丁生成）
-tricys model review path/to/model.mo MyPkg.Cycle --json
+# 1. 静态与实编译健康审计（支持目录型 package.mo、多文件 --aux-file、SSP 零方程与 --omc-check）
+tricys model review path/to/model.mo MyPkg.Cycle --omc-check --json
+tricys model review path/to/pkg/package.mo MyPkg.Cycle --aux-file dep.mo --profile ssp --omc-check --json
 tricys model review path/to/model.mo MyPkg.Cycle --patch-output fix.patch
 tricys model review path/to/model.mo MyPkg.Cycle --apply-patch
 
-# 2. 深度自省真实变量符号（编写 YAML 前推荐必做）
-tricys model inspect path/to/model.mo MyPkg.Cycle --json -o model_schema.json
+# 2. 跨文件深度自省真实变量符号（编写 YAML 前推荐必做）
+tricys model inspect path/to/model.mo MyPkg.Cycle [--aux-file dep.mo] --json -o model_schema.json
 ```
 
-- `model review --json` 返回 `model_name`、`status`（`PASS` / `WARN` / `FAIL`）、`summary` 与逐条 `findings`（含 `severity`、`code`、`component`、`message`、`suggestion`）。
-- `model inspect --json` 返回实测 `parameters`、`inventories`、`flow_rates` 与 `default_experiment`，作为配置 `variableFilter` 与 `task.parameters` 的唯一真源。
+- `model review --json` 返回 `model_name`、`status`（`PASS` / `WARNING` / `FAIL`）、`summary` 与逐条 `findings`（含三轨 SI 时基、`FROZEN_BASELINE_MODEL` 冻结提示及 `--omc-check` 方程变量平衡结果 `OMC_CHECK_PASSED/FAILED`）。
+- `model inspect --json` 返回递归展开 `extends` 后的实测 `parameters`、按 `category`（`tritium_inventory` / `deuterium_inventory` / `non_tritium_mass` / `diagnostic_substate` / `cumulative_accumulator`）与 `fixed` 标注的 `inventories`、`flow_rates` 及 `experiment`。
 
 ### 2.3 `tricys plugin`（插件全生命周期工具链）
 

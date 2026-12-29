@@ -9,8 +9,8 @@
 | # | Directive | Core Engineering Guardrail |
 | :---: | :--- | :--- |
 | **1** | **Model-Centric & Anti-Hallucination** | Never invent variable names or topology from memory; every `source`, `variableFilter`, and `patterns` symbol in YAML must come 100% from live model introspection |
-| **2** | **No Introspection, No Configuration** | Always execute `tricys model inspect --json` before authoring any Schema 2.0 configuration |
-| **3** | **Review Before Simulate & Cognitive Remediation** | Always run `tricys model review --json` on new or modified models; static probes surface findings while the agent reads `.mo` context to craft physics-sound diffs |
+| **2** | **No Introspection, No Configuration** | Always run `tricys model inspect [--aux-file ...] --json` (supporting directory `package.mo` and recursive `extends`) before authoring any YAML, separating tritium inventories from non-tritium and diagnostic substates |
+| **3** | **Pre-flight Gate, Review & Frozen Protection** | Always run `tricys model review [--aux-file ...] [--profile ssp] [--omc-check] --json`; recognizes three-track SI compliance and centralized/distributed closure while strictly respecting `FROZEN.md` baselines |
 | **4** | **Self-Healing Feedback Loop** | Always run with `--diagnose` and iterate autonomously using `diagnostics.json` (`error_code` + `suggested_fix`) until converged |
 | **5** | **Physics Reference vs. Ground Truth** | Use Abdou 1986 / 2021 literature for engineering sanity and MRT remediation without forcing user models into rigid textbook topologies; treat live `.mo` and `v2_examples` as ground truth |
 | **6** | **Plugin Autonomy & AST Sandbox** | Author custom plugins when requirements exceed built-ins while strictly obeying the AST denylist (no `subprocess`/`socket`/`eval`/`os.system`) and resolving columns via `PhysicsSemanticResolver` |
@@ -19,7 +19,17 @@
 
 ---
 
-## 2. The 7-Step Closed-Loop Lifecycle
+## 2. Three-Tier Model Applicability Boundary Matrix
+
+| Tier | Model Architecture & Characteristics | `tricys-agent` Scope | Hard Boundary / Guardrail |
+| :--- | :--- | :--- | :--- |
+| **Tier 1 (Native Full Loop)** | 0D lumped / multi-compartment / multi-level confinement / multi-isotope ODE/DAE models (single `.mo`, directory `package.mo`, thin-wrapped external kernels, zero-equation FMU/SSP) | Full lifecycle: model editing → static & `--omc-check` review → introspection → simulate/sweep/optimize → mass audit → reports | Must compile in OpenModelica 1.27+ with explicit inventory and flow conservation |
+| **Tier 2 (Co-Sim Extended)** | Multi-scale models combining 1D–3D PDE transport (FESTIM/FEniCSx), rigorous MESH distillation (`h2iso`/DWSIM), or external control/neutronics | Maintain 0D/proxy ports on the plant side; couple micro solvers via `offline_table`, `online_step`, or `parameter_injection` | Never force PDEs or black-box micro iterations directly into the main `.mo` source |
+| **Tier 3 (Out-of-Scope Handoff)** | Pure 3D CFD, Monte Carlo neutronics (OpenMC/MCNP), encrypted proprietary libraries, or non-conservative black-box fits | Decline automatic MRT patching and plant mass auditing; assist only with external boundary-data handoff | Never force `decay_rate` or `time_scale` remediation onto Tier 3 models |
+
+---
+
+## 3. 7-Step Lifecycle & 6-Step Safe Model Edit Protocol
 
 ```mermaid
 flowchart TD
@@ -43,5 +53,16 @@ When `--diagnose` writes `diagnostics.json` in the working directory, the agent 
 - **Level 1 (`ERR_CONFIG_INVALID`)**: Patch YAML keys, types, or required fields per `suggested_fix`;
 - **Level 2 (`ERR_MODELICA_COMPILE`)**: Fix `.mo` syntax, missing symbols, or under-determined equations at the reported line;
 - **Level 3 (`ERR_SOLVER_STEP_UNDERFLOW` / `ERR_NEGATIVE_INVENTORY`)**: Switch `scenario.method` from `dassl` to `ida`, relax `scenario.tolerance`, or increase startup loading $I_0$;
-- **Level 4 (`ERR_MASS_BALANCE_VIOLATION`)**: Audit missing decay/loss terms and tighten solver tolerance;
+- **Level 4 (`ERR_MASS_BALANCE_VIOLATION` / `ERR_MODEL_TERMINATE`)**: For conservation violations (triggered when offline `kill_threshold_g` is exceeded), audit `rate_time_unit`, `exclude_patterns`, and missing streams; for `ERR_MODEL_TERMINATE`, distinguish intentional Modelica `when/terminate()` guards (doubling/release limits) from crashes and override guard parameters only when physically intended;
 - **Plugin Failures (`ERR_PLUGIN_FAILURE` / `SecurityValidationError`)**: Run `tricys plugin test <file.py> --json` to remove forbidden imports or fix `PipelineContext` ordering.
+
+### 6-Step Safe Modelica Authoring & Refactoring Protocol
+
+When directly editing or extending `.mo` source files, the companion agent follows a strict six-step engineering gate:
+
+1. **Pre-Edit Gate & Baseline Snapshot**: Respect `FROZEN.md` and integrity hash scripts; capture baseline invariants ($I_{\min}$, $t_{\text{turning}}$, $\Delta M$, init warning count) before editing;
+2. **Minimal Surgical Edit**: Preserve port causality and backward-compatible defaults; declare `fixed = true` on new differential states; isolate parallel diagnostic ODE decay rates from trunk `decay_rate`;
+3. **Static Review + Live Compiler Gate**: Run `tricys model review <mo|package.mo> <Model> [--aux-file ...] [--profile ssp] --omc-check --json` and verify `OMC_CHECK_PASSED` (equations == variables);
+4. **Conservation & Invariants Regression**: Run with offline `auditor` to verify $|\Delta M|$, branch split sums $\sum \eta_i = 1$, and non-negative bounded inventories;
+5. **Ablation & Compatibility Check**: Compare default vs. toggled states for any newly added switch/mechanism to prove it is active and backward-compatible;
+6. **Sync Docs & Regression Tests**: Update model documentation, glossary mappings, and regression assertions.

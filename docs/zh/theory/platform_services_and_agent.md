@@ -26,9 +26,9 @@ TRICYS 允许科研人员通过 `plugins` 块声明式挂载外部 `.py` 后处�
 
 ---
 
-## 3. Agent 原生防幻觉与四级自愈闭环（`skills/tricys-agent`）
+## 3. 官方配套 Agent 防幻觉与四级自愈闭环（`skills/tricys-agent`）
 
-TRICYS V2.0 在 CLI 协议层与技能文档层（`skills/tricys-agent/SKILL.md` + 5 份物理/协同/容器参考手册 + 12 份标准 YAML 模板）面向 AI Coding Agent 打造了**零变量幻觉、可自动诊断修复的七步工程闭环**：
+TRICYS V2.0 在 CLI 协议层与官方配套技能包（`skills/tricys-agent/SKILL.md` + 6 份物理/多堆型适配/协同/容器/插件参考手册 + 13 份通用占位符 YAML 模板）层面，明确了 **TRICYS 平台（计算与工程底座）与 `tricys-agent`（官方配套操作 Agent）的职责分工**，并固化了三级模型适用边界（Tier 1/2/3）、七步仿真闭环与六步 Modelica 安全修改协议：
 
 ```mermaid
 flowchart LR
@@ -41,5 +41,5 @@ flowchart LR
     S5 -->|"成功 (exit 0)"| S7["7. Deliver<br>核验质量审计 & 输出三格式报告"]
 ```
 
-- **零变量幻觉契约**：强制要求在合成 Schema 2.0 YAML 前先调用 `tricys model inspect --json` 提取真实 `.mo` 参数与存量符号，杜绝 LLM 凭记忆编造变量名；
-- **四级自愈诊断屏障（`DiagnosticsBarrier`）**：当启用 `--diagnose` 发生异常时，`tricys/core/diagnostics.py` 自动按配置校验（Level 1）、Modelica 编译（Level 2）、求解器发散/负库存（Level 3，直接给出 `"scenario.method"` 与 `"scenario.tolerance"` 修改建议）、质量守恒违背（Level 4）四级归因，并在当前工作目录写出 `diagnostics.json` 供 Agent 自动修补重试（完整错误码与修复动作字典见 [四级自愈树与诊断屏障](../reference/self_healing_tree.md)）。
+- **零变量幻觉与实编译契约**：强制要求在合成 Schema 2.0 YAML 前先调用 `tricys model inspect [--aux-file ...] --json` 提取真实 `.mo` 参数与带语义分类的存量符号，修改 `.mo` 后通过 `tricys model review --omc-check --json` 核验方程变量平衡；
+- **四级自愈诊断屏障（`DiagnosticsBarrier`）**：当启用 `--diagnose` 发生异常时，`tricys/core/diagnostics.py` 自动按配置校验（Level 1）、Modelica 编译（Level 2）、求解器发散/负库存（Level 3，直接给出 `"scenario.method"` 与 `"scenario.tolerance"` 修改建议）、模型主动终止护栏/质量守恒违背（Level 4：`ERR_MODEL_TERMINATE` 与 `ERR_MASS_BALANCE_VIOLATION`）四级归因，并在当前工作目录写出 `diagnostics.json` 供 Agent 自动修补重试（完整错误码与修复动作字典见 [四级自愈树与诊断屏障](../reference/self_healing_tree.md)）。

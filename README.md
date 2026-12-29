@@ -131,13 +131,14 @@ TRICYS V2.0 maintains a **three-layer V&V architecture** (with full companion su
 
 ---
 
-## AI Coding Agent Skill
+## AI Coding Agent Skill (Official Companion Agent)
 
-TRICYS includes a first-class skill bundle at [`skills/tricys-agent/`](./skills/tricys-agent/SKILL.md) compatible with modern AI Coding Agents (Antigravity, Claude Code, Cursor, Codex, Gemini CLI):
+TRICYS ships its official companion AI Agent skill at [`skills/tricys-agent/`](./skills/tricys-agent/SKILL.md), compatible with Antigravity, Claude Code, Cursor, Codex, and Gemini CLI. Rather than replacing TRICYS with ad-hoc scripts, **`tricys-agent` operates strictly through TRICYS's deterministic toolchain**:
 
-- **Zero-Hallucination Discipline**: Enforces `tricys model review --json` and `tricys model inspect --json` before synthesizing any YAML config.
-- **Autonomous Plugin & Self-Healing Loop**: Scaffolds and tests AST-sandboxed plugins in milliseconds (`tricys plugin test --json`) and iterates on `diagnostics.json` automatically via `--diagnose`.
-- **Progressive Assets**: Bundles 5 domain reference manuals (`skills/tricys-agent/references/`) and 12 Schema 2.0 templates (`skills/tricys-agent/templates/`).
+- **Explicit Scope & Safe Model Editing**: Defines a **3-tier model applicability boundary** (Tier 1 native 0D/multi-compartment/SSP, Tier 2 co-simulation extended, Tier 3 out-of-scope handoff) and a **6-step safe Modelica modification protocol** (baseline snapshot, minimal edit, live `--omc-check` compiler gate, conservation regression, ablation check, doc/test sync).
+- **Zero-Hallucination & Multi-File Introspection**: Enforces `tricys model review [--aux-file ...] [--profile ssp] [--omc-check] --json` and `tricys model inspect --json` (supporting directory `package.mo`, recursive `extends`, 3-track SI time bases, and state semantic categorization) before synthesizing any YAML config.
+- **Autonomous Plugin & Self-Healing Loop**: Scaffolds and verifies AST-sandboxed plugins in milliseconds (`tricys plugin test --json`), enforces offline `warn_threshold_g` / `kill_threshold_g` mass audits, and iterates automatically on `diagnostics.json` (`--diagnose`, including `ERR_MODEL_TERMINATE`).
+- **Universal Progressive Assets**: Bundles **6 domain reference manuals** (`skills/tricys-agent/references/`) and **13 model-agnostic placeholder Schema 2.0 templates** (`skills/tricys-agent/templates/`, including multi-file `aux_files` + `override_file`/`SHA-256` calibration).
 
 ---
 
