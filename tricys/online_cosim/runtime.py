@@ -214,9 +214,32 @@ class OnlineCosimulationRunner:
                 )
 
                 processor_decay_rate = 0.0
+                processor_release_rate = 0.0
                 for processor in self._processors:
+                    unit = (
+                        str(getattr(processor, "rate_time_unit", "h")).strip().lower()
+                    )
+                    scale = 3600.0 if unit in ("s", "sec", "second", "seconds") else 1.0
                     if hasattr(processor, "get_decay_rate"):
-                        processor_decay_rate += float(processor.get_decay_rate())
+                        processor_decay_rate += (
+                            float(processor.get_decay_rate()) * scale
+                        )
+                    if hasattr(processor, "get_release_rate"):
+                        processor_release_rate += (
+                            float(processor.get_release_rate()) * scale
+                        )
+                    if hasattr(processor, "last_local_error_g"):
+                        self._auditor.record_component_local_error(
+                            float(processor.last_local_error_g)
+                        )
+
+                for step_rec, _, res_rec in batch_records:
+                    if getattr(res_rec, "degraded", False):
+                        self._auditor.record_degraded_step(
+                            step_rec.current_time_h,
+                            step_rec.dt_slow_h,
+                            component_name=step_rec.component_name,
+                        )
 
                 self._auditor.execute_audit_step(
                     oms_runtime,
@@ -224,6 +247,7 @@ class OnlineCosimulationRunner:
                     system_name=system_name,
                     processor_inventory=processor_inventory,
                     processor_decay_rate=processor_decay_rate,
+                    processor_release_rate=processor_release_rate,
                 )
 
             step_results: list[TrackResult] = []
@@ -391,7 +415,18 @@ def build_online_processor(handler_config: dict) -> AbstractTrackProcessor:
         logging.getLogger(__name__).info(
             f"Enabling shadow FMU fallback for {handler_config.get('instance_name', 'processor')}"
         )
-        processor = ShadowFMUFallbackWrapper(delegate=processor)
+        processor = ShadowFMUFallbackWrapper(
+            delegate=processor,
+            time_base=str(
+                fmu_fallback.get("shadow_time_base")
+                or fmu_fallback.get("time_base")
+                or "hour"
+            ),
+            substeps=int(
+                fmu_fallback.get("shadow_substeps", fmu_fallback.get("substeps", 8))
+            ),
+            conserve_step_flux=bool(fmu_fallback.get("conserve_step_flux", True)),
+        )
 
     time_scale = handler_config.get("time_scale_coordination", {})
     mode = time_scale.get("mode", "delegate")
@@ -407,7 +442,9 @@ def build_online_processor(handler_config: dict) -> AbstractTrackProcessor:
             f"Enabling runtime time scale coordinator wrapper for {handler_config.get('instance_name', 'processor')} (step_size: {component_step_size_h}h)"
         )
         processor = RuntimeTimeScaleCoordinatorWrapper(
-            delegate=processor, component_step_size_h=component_step_size_h
+            delegate=processor,
+            component_step_size_h=component_step_size_h,
+            clamp_non_negative=bool(time_scale.get("clamp_non_negative", True)),
         )
 
     mass_control = handler_config.get("local_mass_control", {})
@@ -422,7 +459,13 @@ def build_online_processor(handler_config: dict) -> AbstractTrackProcessor:
             f"Enabling local mass control wrapper for {handler_config.get('instance_name', 'processor')}"
         )
         processor = LocalMassCompensatorWrapper(
-            delegate=processor, deadband_g=deadband_g, relaxation_time_h=tau
+            delegate=processor,
+            deadband_g=deadband_g,
+            relaxation_time_h=tau,
+            audit_indices=mass_control.get("audit_indices"),
+            in_ports=mass_control.get("in_ports"),
+            out_ports=mass_control.get("out_ports"),
+            enforce_non_negative=bool(mass_control.get("enforce_non_negative", True)),
         )
 
     return processor
@@ -445,10 +488,23 @@ def build_online_context(
             context_config["results_dir"] = paths["output_dir"]
         elif "results_dir" in global_config:
             context_config["results_dir"] = global_config["results_dir"]
+        tb = global_config.get("simulation", {}).get("time_base") or global_config.get(
+            "scenario", {}
+        ).get("time_base")
+        if tb and "time_base" not in context_config:
+            context_config["time_base"] = tb
 
-    # Inject shadow_fmu_path if enabled
+    # Pass through declarative resilience wrapper configs into TrackProcessorContext
+    mass_control_cfg = handler_config.get("local_mass_control")
+    if isinstance(mass_control_cfg, dict) and mass_control_cfg:
+        context_config["local_mass_control"] = dict(mass_control_cfg)
+
+    # Inject shadow_fmu_path and shadow fallback parameters if enabled
     fmu_fallback = handler_config.get("shadow_fmu_fallback", {})
     if fmu_fallback.get("enabled"):
+        for skey in ("shadow_time_base", "shadow_substeps", "conserve_step_flux"):
+            if skey in fmu_fallback and skey not in context_config:
+                context_config[skey] = fmu_fallback[skey]
         fmu_path = fmu_fallback.get("fmu_path")
         if not fmu_path and global_config:
             submodel_name = handler_config.get("submodel_name")

@@ -29,40 +29,59 @@ def process_and_store_job_result(
     metrics_definition: Optional[dict] = None,
     filter_schema: Optional[list] = None,
     jobs_min_itemsize: Optional[dict] = None,
+    df: Optional[pd.DataFrame] = None,
+    write_per_job_raw: bool = True,
 ) -> None:
     """Processes a single job's CSV result, appends to HDF5, and cleans up transient workspace."""
-    if not res_path or not os.path.exists(res_path):
+    has_df_source = df is not None or (bool(res_path) and os.path.exists(res_path))
+    opt_metrics_res = {}
+    if params and isinstance(params, dict):
+        for k, v in params.items():
+            if (
+                str(k).startswith("Required_")
+                or "_for_" in str(k)
+                or k in ("Required_TBR", "sds.I_S_0", "I_S_0", "I_S0_net")
+                or str(k).startswith("I_S0_net")
+                or str(k).startswith("Replay_")
+            ):
+                opt_metrics_res[k] = v
+
+    if not has_df_source and not opt_metrics_res:
         return
 
     try:
-        df = pd.read_csv(res_path)
-        df["job_id"] = job_id
-        try:
-            store.append("results", df, index=False, data_columns=["job_id"])
-        except Exception as e:
-            logger.debug(f"PyTables append with data_columns=['job_id'] notice: {e}")
+        if has_df_source:
+            if df is None:
+                df = pd.read_csv(res_path)
+            else:
+                df = df.copy()
+            df["job_id"] = job_id
+            appended_ok = False
             try:
-                store.append("results", df, index=False, data_columns=False)
-            except Exception as e2:
-                logger.warning(f"PyTables append fallback notice: {e2}")
-        # Store complete raw dataframe without column name restrictions
-        try:
-            store.put(f"raw_df_{job_id}", df)
-            if job_id == 1:
-                store.put("raw_results_df", df)
-        except Exception as e:
-            logger.debug(f"HDF5 raw_df put notice: {e}")
-
-        # Summary calculations (including execution-layer optimization metrics)
-        opt_metrics_res = {}
-        if params and isinstance(params, dict):
-            for k, v in params.items():
-                if (
-                    str(k).startswith("Required_")
-                    or "_for_" in str(k)
-                    or k in ("Required_TBR", "sds.I_S_0", "I_S_0")
-                ):
-                    opt_metrics_res[k] = v
+                store.append("results", df, index=False, data_columns=["job_id"])
+                appended_ok = True
+            except Exception as e:
+                logger.debug(
+                    f"PyTables append with data_columns=['job_id'] notice: {e}"
+                )
+                try:
+                    store.append("results", df, index=False, data_columns=False)
+                    appended_ok = True
+                except Exception as e2:
+                    logger.warning(f"PyTables append fallback notice: {e2}")
+            # Store complete raw dataframe only for compact sweeps, fallback, or job 1
+            if write_per_job_raw or not appended_ok:
+                try:
+                    store.put(f"raw_df_{job_id}", df)
+                    if job_id == 1:
+                        store.put("raw_results_df", df)
+                except Exception as e:
+                    logger.debug(f"HDF5 raw_df put notice: {e}")
+            elif job_id == 1:
+                try:
+                    store.put("raw_results_df", df)
+                except Exception as e:
+                    logger.debug(f"HDF5 raw_results_df put notice: {e}")
 
         if metrics_definition or opt_metrics_res:
             try:
@@ -72,7 +91,7 @@ def process_and_store_job_result(
                         metrics_definition,
                         filter_schema=filter_schema,
                     )
-                    if metrics_definition
+                    if (df is not None and metrics_definition)
                     else {}
                 ) or {}
                 if params and isinstance(params, dict):
@@ -172,16 +191,17 @@ def process_and_store_job_result(
 
         # Cleanup intermediate job files if keep_temp_files is False
         keep_temp = config.get("simulation", {}).get("keep_temp_files", False)
-        job_dir = os.path.dirname(res_path)
-        if (
-            not keep_temp
-            and os.path.exists(job_dir)
-            and "job_" in os.path.basename(job_dir)
-        ):
-            try:
-                shutil.rmtree(job_dir, ignore_errors=True)
-            except Exception:
-                pass
+        if res_path:
+            job_dir = os.path.dirname(res_path)
+            if (
+                not keep_temp
+                and os.path.exists(job_dir)
+                and "job_" in os.path.basename(job_dir)
+            ):
+                try:
+                    shutil.rmtree(job_dir, ignore_errors=True)
+                except Exception:
+                    pass
     except Exception as exc:
         logger.error(f"Failed to process HDF5 result for job {job_id}: {exc}")
 
@@ -274,6 +294,8 @@ class SimulationStoragePlugin(PostprocessPlugin):
     """
 
     name = "storage"
+    requires = []
+    produces = ["simulation_results", "trajectory", "hdf5_store"]
 
     def __init__(
         self,
@@ -325,7 +347,19 @@ class SimulationStoragePlugin(PostprocessPlugin):
             filter_schema = context.config.get("filter_schema")
 
             logger.info(f"SimulationStoragePlugin: Storing results in {hdf_path}")
-            with pd.HDFStore(hdf_path, mode="w", complib="blosc", complevel=9) as store:
+            total_jobs = len(context.raw_results)
+            complevel = int(self.params.get("complevel", 5))
+            write_per_job_raw = bool(
+                self.params.get("store_per_job_raw", total_jobs <= 16)
+            )
+            batch_size = int(self.params.get("hdf5_batch_size", 128))
+            keep_temp = context.config.get("simulation", {}).get(
+                "keep_temp_files", False
+            )
+
+            with pd.HDFStore(
+                hdf_path, mode="w", complib="blosc", complevel=complevel
+            ) as store:
                 # Save configuration
                 try:
                     config_df = pd.DataFrame(
@@ -346,26 +380,213 @@ class SimulationStoragePlugin(PostprocessPlugin):
                                 256,
                             )
 
-                # Save raw results and calculate job metrics
-                for item in context.raw_results:
-                    job_id = item["job_id"]
-                    params = item.get("params", {})
-                    res_path = item.get("result_path", "")
-                    if res_path and os.path.exists(res_path):
-                        try:
-                            item["dataframe"] = pd.read_csv(res_path)
-                        except Exception:
-                            pass
-                    process_and_store_job_result(
-                        store=store,
-                        job_id=job_id,
-                        params=params,
-                        res_path=res_path,
-                        config=context.config,
-                        metrics_definition=metrics_def,
-                        filter_schema=filter_schema,
-                        jobs_min_itemsize=jobs_min_itemsize,
-                    )
+                if total_jobs <= 16:
+                    # Compact batch path: single CSV read per job (reuse existing dataframe)
+                    for item in context.raw_results:
+                        job_id = item["job_id"]
+                        params = item.get("params", {})
+                        res_path = item.get("result_path", "")
+                        df_cached = item.get("dataframe")
+                        if df_cached is None and res_path and os.path.exists(res_path):
+                            try:
+                                df_cached = pd.read_csv(res_path)
+                                item["dataframe"] = df_cached
+                            except Exception:
+                                df_cached = None
+                        process_and_store_job_result(
+                            store=store,
+                            job_id=job_id,
+                            params=params,
+                            res_path=res_path,
+                            config=context.config,
+                            metrics_definition=metrics_def,
+                            filter_schema=filter_schema,
+                            jobs_min_itemsize=jobs_min_itemsize,
+                            df=df_cached,
+                            write_per_job_raw=write_per_job_raw,
+                        )
+                else:
+                    # High-throughput batched HDF5 writer: avoids per-job B-tree flush
+                    # overhead and eliminates duplicate CSV reads across hundreds/thousands of runs.
+                    res_batch: list[pd.DataFrame] = []
+                    jobs_batch: list[dict[str, Any]] = []
+                    summary_batch: list[pd.DataFrame] = []
+
+                    def _flush_batches() -> None:
+                        if res_batch:
+                            cat_res = pd.concat(res_batch, ignore_index=True)
+                            try:
+                                store.append(
+                                    "results",
+                                    cat_res,
+                                    index=False,
+                                    data_columns=["job_id"],
+                                )
+                            except Exception:
+                                store.append(
+                                    "results",
+                                    cat_res,
+                                    index=False,
+                                    data_columns=False,
+                                )
+                            res_batch.clear()
+
+                        if summary_batch:
+                            cat_sum = pd.concat(summary_batch, ignore_index=True)
+                            for col in cat_sum.columns:
+                                if col != "job_id" and pd.api.types.is_numeric_dtype(
+                                    cat_sum[col]
+                                ):
+                                    cat_sum[col] = cat_sum[col].astype(float)
+                                elif col != "job_id":
+                                    cat_sum[col] = cat_sum[col].astype(object)
+                            sum_str_cols = {
+                                col: 256
+                                for col in cat_sum.select_dtypes(
+                                    include=["object", "string"]
+                                ).columns
+                            }
+                            if "/summary" not in store.keys() and sum_str_cols:
+                                store.append(
+                                    "summary",
+                                    cat_sum,
+                                    index=False,
+                                    data_columns=True,
+                                    min_itemsize=sum_str_cols,
+                                )
+                            else:
+                                store.append(
+                                    "summary",
+                                    cat_sum,
+                                    index=False,
+                                    data_columns=True,
+                                )
+                            summary_batch.clear()
+
+                        if jobs_batch:
+                            jdf = pd.DataFrame(jobs_batch)
+                            for col in jdf.columns:
+                                if col != "job_id" and pd.api.types.is_numeric_dtype(
+                                    jdf[col]
+                                ):
+                                    jdf[col] = jdf[col].astype(float)
+                            for col in jdf.select_dtypes(
+                                include=["object", "string"]
+                            ).columns:
+                                jdf[col] = jdf[col].astype(object)
+                            p_str_cols = {
+                                col: 256
+                                for col in jdf.select_dtypes(
+                                    include=["object", "string"]
+                                ).columns
+                            }
+                            if jobs_min_itemsize:
+                                p_str_cols.update(
+                                    {
+                                        k: v
+                                        for k, v in jobs_min_itemsize.items()
+                                        if k in jdf.columns
+                                    }
+                                )
+                            if "/jobs" in store.keys():
+                                existing_cols = store.select("jobs", stop=0).columns
+                                for col in existing_cols:
+                                    if col not in jdf.columns:
+                                        jdf[col] = None
+                                jdf = jdf.reindex(columns=existing_cols)
+                            if "/jobs" not in store.keys() and p_str_cols:
+                                store.append(
+                                    "jobs",
+                                    jdf,
+                                    index=False,
+                                    data_columns=True,
+                                    min_itemsize=p_str_cols,
+                                )
+                            else:
+                                store.append(
+                                    "jobs",
+                                    jdf,
+                                    index=False,
+                                    data_columns=True,
+                                )
+                            jobs_batch.clear()
+
+                    for item in context.raw_results:
+                        job_id = item["job_id"]
+                        params = item.get("params", {})
+                        res_path = item.get("result_path", "")
+                        df_job = item.get("dataframe")
+                        if df_job is None and res_path and os.path.exists(res_path):
+                            try:
+                                df_job = pd.read_csv(res_path)
+                            except Exception:
+                                df_job = None
+                        opt_metrics_res = {
+                            k: v
+                            for k, v in params.items()
+                            if str(k).startswith("Required_")
+                            or "_for_" in str(k)
+                            or k in ("Required_TBR", "sds.I_S_0", "I_S_0", "I_S0_net")
+                            or str(k).startswith("I_S0_net")
+                            or str(k).startswith("Replay_")
+                        }
+                        if df_job is None and not opt_metrics_res:
+                            continue
+
+                        df_tagged = None
+                        if df_job is not None:
+                            df_tagged = df_job.copy()
+                            df_tagged["job_id"] = job_id
+                            res_batch.append(df_tagged)
+
+                        # Summary metrics
+                        if metrics_def or opt_metrics_res:
+                            try:
+                                m_res = (
+                                    calculate_single_job_metrics(
+                                        df_tagged,
+                                        metrics_def,
+                                        filter_schema=filter_schema,
+                                    )
+                                    if (df_tagged is not None and metrics_def)
+                                    else {}
+                                ) or {}
+                                for k, v in opt_metrics_res.items():
+                                    if k not in m_res:
+                                        m_res[k] = v
+                                eff_def = dict(metrics_def or {})
+                                for k in opt_metrics_res.keys():
+                                    eff_def.setdefault(k, {"unit": ""})
+                                if m_res:
+                                    summary_batch.append(
+                                        build_single_job_summary_df(
+                                            job_id, m_res, eff_def
+                                        )
+                                    )
+                            except Exception as e:
+                                logger.warning(
+                                    f"Failed summary metrics for job {job_id}: {e}"
+                                )
+
+                        clean_params = {
+                            k: v
+                            for k, v in params.items()
+                            if not metrics_def or k not in metrics_def
+                        }
+                        clean_params["job_id"] = job_id
+                        jobs_batch.append(clean_params)
+
+                        if not keep_temp and res_path:
+                            job_dir = os.path.dirname(res_path)
+                            if os.path.exists(job_dir) and "job_" in os.path.basename(
+                                job_dir
+                            ):
+                                shutil.rmtree(job_dir, ignore_errors=True)
+
+                        if max(len(res_batch), len(jobs_batch)) >= batch_size:
+                            _flush_batches()
+
+                    _flush_batches()
 
             context.results_store_path = hdf_path
             logger.info(

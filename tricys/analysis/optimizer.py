@@ -4,8 +4,9 @@ import logging
 import os
 import shutil
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
+import numpy as np
 import pandas as pd
 
 from tricys.analysis.metric import (
@@ -392,6 +393,100 @@ class BisectionOptimizer:
         return optimal_param, optimal_value
 
 
+def compute_upstream_threshold_inf_norm(
+    config: Dict[str, Any], job_params: Dict[str, Any]
+) -> Tuple[float, float, float]:
+    """Computes upstream holdup threshold infinity norm h_max = max_i |I_th,i|,
+    sum of positive upstream thresholds, and aggregate residence-time scale (h).
+
+    Scans both runtime parameter overrides and static Modelica model parameters
+    via introspection, excluding SDS reserve thresholds (e.g., I_reserve_req).
+    """
+    threshold_leaf_names = {
+        "threshold",
+        "i_th",
+        "threshold_inv",
+        "retention_thresh",
+        "i_min_op",
+        "min_holdup",
+    }
+    sds_tokens = ("sds", "storage", "reserve")
+    thresholds: Dict[str, float] = {}
+    taus_h: Dict[str, float] = {}
+
+    pkg_path = (
+        config.get("paths", {}).get("package_path")
+        or config.get("model", {}).get("fileName")
+        or ""
+    )
+    model_name = (
+        config.get("simulation", {}).get("model_name")
+        or config.get("model", {}).get("modelName")
+        or ""
+    )
+    if pkg_path and os.path.isfile(str(pkg_path)) and model_name:
+        try:
+            from tricys.core.introspect import introspect_model
+
+            info = introspect_model(str(pkg_path), str(model_name))
+            for pname, pinfo in info.parameters.items():
+                low = pname.lower()
+                leaf = low.split(".")[-1]
+                if pinfo.default is None:
+                    continue
+                try:
+                    val = float(pinfo.default)
+                except (TypeError, ValueError):
+                    continue
+                if leaf in threshold_leaf_names and not any(
+                    tok in low for tok in sds_tokens
+                ):
+                    thresholds[low] = abs(val)
+                elif leaf in ("t", "tau") and not any(tok in low for tok in sds_tokens):
+                    if 0.0 < val < 1e4:
+                        taus_h[low] = val
+        except Exception as exc:
+            logger.debug(f"Model introspection for h_max skipped: {exc}")
+
+    # Job parameter overrides win over static defaults
+    for key, raw_val in (job_params or {}).items():
+        low = str(key).lower()
+        leaf = low.split(".")[-1]
+        if leaf in threshold_leaf_names and not any(tok in low for tok in sds_tokens):
+            try:
+                thresholds[low] = abs(float(raw_val))
+            except (TypeError, ValueError):
+                pass
+
+    h_max = max(thresholds.values()) if thresholds else 0.0
+    sum_th = sum(thresholds.values()) if thresholds else 0.0
+    sum_tau = sum(taus_h.values()) if taus_h else 0.0
+    return h_max, sum_th, sum_tau
+
+
+def _safeguarded_secant_or_midpoint(
+    lo: float,
+    hi: float,
+    f_lo: Optional[float],
+    f_hi: Optional[float],
+    margin_frac: float = 0.05,
+) -> float:
+    """Safeguarded secant step with automatic midpoint fallback on flat/non-finite brackets."""
+    mid = 0.5 * (lo + hi)
+    if f_lo is None or f_hi is None or not np.isfinite(f_lo) or not np.isfinite(f_hi):
+        return mid
+    df = f_hi - f_lo
+    if abs(df) <= 1e-12 or (f_lo * f_hi > 0.0):
+        return mid
+    x_sec = hi - f_hi * (hi - lo) / df
+    width = hi - lo
+    lo_guard = lo + margin_frac * width
+    hi_guard = hi - margin_frac * width
+    if lo_guard <= x_sec <= hi_guard:
+        return float(x_sec)
+    return mid
+
+
 class NestedBisectionOptimizer:
     """Performs bi-level / nested bisection search for coupled self-sufficiency parameters."""
 
@@ -426,29 +521,27 @@ class NestedBisectionOptimizer:
         o_bounds = outer_cfg.get("search_bounds")
         i_bounds = inner_cfg.get("search_bounds")
 
-        if (
-            not o_bounds
-            or len(o_bounds) != 2
-            or float(o_bounds[0]) >= float(o_bounds[1])
+        if o_bounds is not None and (
+            len(o_bounds) != 2 or float(o_bounds[0]) >= float(o_bounds[1])
         ):
             raise ValueError(
                 "Outer loop must explicitly specify valid 'search_bounds' [low, high] with low < high."
             )
-        if (
-            not i_bounds
-            or len(i_bounds) != 2
-            or float(i_bounds[0]) >= float(i_bounds[1])
+        if i_bounds is not None and (
+            len(i_bounds) != 2 or float(i_bounds[0]) >= float(i_bounds[1])
         ):
             raise ValueError(
                 "Inner loop must explicitly specify valid 'search_bounds' [low, high] with low < high."
             )
+        if i_bounds is None:
+            # Default physical TBR bracket when invoked via auto-fallback
+            i_bounds = [1.0, 2.0]
 
         outer_param = (
             outer_cfg.get("parameter")
             or outer_cfg.get("parameter_to_optimize")
             or "I_S_0"
         )
-        o_low_orig, o_high_orig = float(o_bounds[0]), float(o_bounds[1])
         o_tolerance = float(outer_cfg.get("tolerance", 1.0))
         o_max_iter = int(outer_cfg.get("max_iterations", 15))
 
@@ -485,6 +578,19 @@ class NestedBisectionOptimizer:
         outer_comparator = (
             outer_target.get("comparator") or outer_target.get("operator_type") or ">="
         )
+        if o_bounds is None:
+            # Physics-informed initial bracket: [I_r, I_r + sum(I_th) + beta * sum(m_dot_nom * tau)]
+            _, sum_th, sum_tau = compute_upstream_threshold_inf_norm(config, job_params)
+            p_fus_est = float(job_params.get("P_fus", 1500.0))
+            n_dot_est = 19.125 * (p_fus_est / 3000.0)
+            beta_margin = float(outer_cfg.get("physics_bracket_beta", 2.0))
+            phys_hi = (
+                outer_thresh + sum_th + beta_margin * n_dot_est * max(sum_tau, 48.0)
+            )
+            o_low_orig = max(outer_thresh, 1.0)
+            o_high_orig = max(phys_hi, o_low_orig * 5.0, 20000.0)
+        else:
+            o_low_orig, o_high_orig = float(o_bounds[0]), float(o_bounds[1])
 
         inner_param = (
             inner_cfg.get("parameter")
@@ -572,160 +678,269 @@ class NestedBisectionOptimizer:
 
         all_optimal_params = {}
         all_optimal_values = {}
+        use_hot_start = bool(nested_cfg.get("hot_start", True))
+        use_secant = bool(nested_cfg.get("safeguarded_secant", True))
+
+        def _evaluate_inner_candidate(
+            curr_outer_params: Dict[str, Any],
+            lam_val: float,
+            curr_td_val: float,
+            o_mid_val: float,
+            eval_tag: str,
+        ) -> Tuple[bool, float, Optional[pd.DataFrame], float]:
+            sub_job_params = curr_outer_params.copy()
+            sub_job_params[inner_param] = lam_val
+            nested_var_filter = sim_config.get("variableFilter") or config.get(
+                "scenario", {}
+            ).get("variableFilter")
+            res_path = run_fast_subprocess_job(
+                sub_job_params,
+                eval_tag,
+                fast_context["exe"],
+                fast_context["xml"],
+                fast_context["om_bin"],
+                fast_context["temp_dir"],
+                sim_config,
+                variable_filter=nested_var_filter,
+                inplace_execution=False,
+            )
+
+            i_metric_val = float("inf")
+            sub_df = None
+            if res_path and os.path.exists(res_path):
+                try:
+                    sub_df = pd.read_csv(res_path)
+                    target_col = (
+                        inner_source if inner_source in sub_df.columns else None
+                    )
+                    if not target_col:
+                        from tricys.analysis.tritium_cycle import detect_sds_column
+
+                        auto_c = detect_sds_column(sub_df)
+                        if auto_c and auto_c in sub_df.columns:
+                            target_col = auto_c
+
+                    if target_col and target_col in sub_df.columns:
+                        time_series = sub_df["time"] / time_factor
+                        inner_smooth_w = inner_target.get(
+                            "smooth_window"
+                        ) or inner_target.get("cycle_period")
+                        inner_smooth_method = (
+                            inner_target.get("smooth_method", "mean") or "mean"
+                        )
+
+                        smooth_val = None
+                        if inner_smooth_w is not None:
+                            if (
+                                isinstance(inner_smooth_w, str)
+                                and inner_smooth_w in sub_job_params
+                            ):
+                                try:
+                                    smooth_val = float(sub_job_params[inner_smooth_w])
+                                except (ValueError, TypeError):
+                                    smooth_val = None
+                            else:
+                                try:
+                                    smooth_val = float(inner_smooth_w)
+                                except (ValueError, TypeError):
+                                    smooth_val = None
+
+                        inner_series = sub_df[target_col]
+                        if smooth_val is not None and smooth_val > 0:
+                            inner_series = apply_series_smoothing(
+                                inner_series,
+                                time_series=time_series,
+                                smooth_window=smooth_val,
+                                method=inner_smooth_method,
+                            )
+
+                        if "doubling" in inner_eval or "倍增" in inner_eval:
+                            interpolate = bool(inner_target.get("interpolate", False))
+                            try:
+                                i_metric_val = calculate_doubling_time(
+                                    inner_series,
+                                    time_series,
+                                    interpolate=interpolate,
+                                )
+                            except TypeError:
+                                i_metric_val = calculate_doubling_time(
+                                    inner_series, time_series
+                                )
+                        elif "final" in inner_eval or "last" in inner_eval:
+                            i_metric_val = get_final_value(inner_series)
+                        elif "min" in inner_eval or "nadir" in inner_eval:
+                            i_metric_val = get_min_value(inner_series)
+                        elif (
+                            "turn" in inner_eval
+                            or "self" in inner_eval
+                            or "拐点" in inner_eval
+                        ):
+                            i_metric_val = time_of_turning_point(
+                                inner_series,
+                                time_series,
+                                smooth_window=smooth_val,
+                            )
+
+                    job_dir = os.path.dirname(res_path)
+                    if job_dir:
+                        shutil.rmtree(job_dir, ignore_errors=True)
+                except Exception as exc:
+                    logger.debug(f"Failed to read inner iteration result: {exc}")
+
+            inner_target_threshold = (
+                2.0 * o_mid_val if "final" in inner_eval else curr_td_val
+            )
+            is_inner_success = False
+            inner_res = float("nan")
+            if i_metric_val is not None and not pd.isna(i_metric_val):
+                if inner_comparator in ("<=", "le", "<"):
+                    is_inner_success = i_metric_val <= inner_target_threshold
+                    if np.isfinite(i_metric_val):
+                        inner_res = inner_target_threshold - float(i_metric_val)
+                else:
+                    is_inner_success = i_metric_val >= inner_target_threshold
+                    if np.isfinite(i_metric_val):
+                        inner_res = float(i_metric_val) - inner_target_threshold
+            return is_inner_success, i_metric_val, sub_df, inner_res
 
         for curr_td in inner_thresholds:
             o_low, o_high = o_low_orig, o_high_orig
+            o_res_lo: Optional[float] = None
+            o_res_hi: Optional[float] = None
+            lambda_prev: Optional[float] = None
+            last_lambda_delta: Optional[float] = None
+            last_effective_outer_thresh = outer_thresh
             best_successful_outer_param = float("inf")
             best_successful_inner_param = float("inf")
             best_successful_outer_val = float("inf")
             best_successful_inner_val = float("inf")
+            total_inner_evals = 0
 
             for o_iter in range(o_max_iter):
                 if o_high - o_low < o_tolerance:
                     break
-                o_mid = (o_low + o_high) / 2.0
+                o_mid = (
+                    _safeguarded_secant_or_midpoint(o_low, o_high, o_res_lo, o_res_hi)
+                    if use_secant
+                    else 0.5 * (o_low + o_high)
+                )
 
                 current_outer_job_params = job_params.copy()
                 current_outer_job_params[outer_param] = o_mid
 
+                # Narrow-band hot-start inner bracket seeded by previous converged Lambda
                 i_low, i_high = i_low_orig, i_high_orig
+                i_res_lo: Optional[float] = None
+                i_res_hi: Optional[float] = None
                 inner_best_param = float("inf")
                 inner_best_val = float("inf")
                 inner_best_df = None
 
+                if (
+                    use_hot_start
+                    and lambda_prev is not None
+                    and np.isfinite(lambda_prev)
+                    and i_low_orig <= lambda_prev <= i_high_orig
+                ):
+                    global_span = i_high_orig - i_low_orig
+                    if last_lambda_delta is not None and np.isfinite(last_lambda_delta):
+                        band = min(
+                            0.05 * global_span,
+                            max(2.0 * i_tolerance, 2.5 * last_lambda_delta),
+                        )
+                    else:
+                        band = max(0.03 * global_span, 4.0 * i_tolerance)
+
+                    # Single-seed directional narrow-band probe around lambda_prev:
+                    # guarantees global bracket preservation with automatic expansion
+                    ok_p, val_p, df_p, res_p = _evaluate_inner_candidate(
+                        current_outer_job_params,
+                        lambda_prev,
+                        curr_td,
+                        o_mid,
+                        f"{job_id_prefix}_td{int(curr_td)}_out{o_iter}_hs_seed",
+                    )
+                    total_inner_evals += 1
+                    if ok_p:
+                        inner_best_param = lambda_prev
+                        inner_best_val = val_p
+                        inner_best_df = df_p
+                        i_high = lambda_prev
+                        i_res_hi = res_p
+                        if lambda_prev - i_low_orig > i_tolerance:
+                            nb_lo = max(i_low_orig, lambda_prev - band)
+                            ok_lo, val_lo, df_lo, res_lo = _evaluate_inner_candidate(
+                                current_outer_job_params,
+                                nb_lo,
+                                curr_td,
+                                o_mid,
+                                f"{job_id_prefix}_td{int(curr_td)}_out{o_iter}_hs_lo",
+                            )
+                            total_inner_evals += 1
+                            if not ok_lo:
+                                i_low = nb_lo
+                                i_res_lo = res_lo
+                            else:
+                                inner_best_param = nb_lo
+                                inner_best_val = val_lo
+                                inner_best_df = df_lo
+                                i_high = nb_lo
+                                i_res_hi = res_lo
+                    else:
+                        i_low = lambda_prev
+                        i_res_lo = res_p
+                        if i_high_orig - lambda_prev > i_tolerance:
+                            nb_hi = min(i_high_orig, lambda_prev + band)
+                            ok_hi, val_hi, df_hi, res_hi = _evaluate_inner_candidate(
+                                current_outer_job_params,
+                                nb_hi,
+                                curr_td,
+                                o_mid,
+                                f"{job_id_prefix}_td{int(curr_td)}_out{o_iter}_hs_hi",
+                            )
+                            total_inner_evals += 1
+                            if ok_hi:
+                                inner_best_param = nb_hi
+                                inner_best_val = val_hi
+                                inner_best_df = df_hi
+                                i_high = nb_hi
+                                i_res_hi = res_hi
+                            else:
+                                i_low = nb_hi
+                                i_res_lo = res_hi
+
                 for i_iter in range(i_max_iter):
                     if i_high - i_low < i_tolerance:
                         break
-                    i_mid = (i_low + i_high) / 2.0
-
-                    sub_job_params = current_outer_job_params.copy()
-                    sub_job_params[inner_param] = i_mid
-                    iter_id = f"{job_id_prefix}_td{int(curr_td)}_out{o_iter}_in{i_iter}"
-
-                    nested_var_filter = sim_config.get("variableFilter") or config.get(
-                        "scenario", {}
-                    ).get("variableFilter")
-                    res_path = run_fast_subprocess_job(
-                        sub_job_params,
-                        iter_id,
-                        fast_context["exe"],
-                        fast_context["xml"],
-                        fast_context["om_bin"],
-                        fast_context["temp_dir"],
-                        sim_config,
-                        variable_filter=nested_var_filter,
-                        inplace_execution=False,
+                    i_mid = (
+                        _safeguarded_secant_or_midpoint(
+                            i_low, i_high, i_res_lo, i_res_hi
+                        )
+                        if use_secant
+                        else 0.5 * (i_low + i_high)
                     )
-
-                    i_metric_val = float("inf")
-                    sub_df = None
-                    if res_path and os.path.exists(res_path):
-                        try:
-                            sub_df = pd.read_csv(res_path)
-                            target_col = (
-                                inner_source if inner_source in sub_df.columns else None
-                            )
-                            if not target_col:
-                                from tricys.analysis.tritium_cycle import (
-                                    detect_sds_column,
-                                )
-
-                                auto_c = detect_sds_column(sub_df)
-                                if auto_c and auto_c in sub_df.columns:
-                                    target_col = auto_c
-
-                            if target_col and target_col in sub_df.columns:
-                                time_series = sub_df["time"] / time_factor
-                                inner_smooth_w = inner_target.get(
-                                    "smooth_window"
-                                ) or inner_target.get("cycle_period")
-                                inner_smooth_method = (
-                                    inner_target.get("smooth_method", "mean") or "mean"
-                                )
-
-                                smooth_val = None
-                                if inner_smooth_w is not None:
-                                    if (
-                                        isinstance(inner_smooth_w, str)
-                                        and inner_smooth_w in sub_job_params
-                                    ):
-                                        try:
-                                            smooth_val = float(
-                                                sub_job_params[inner_smooth_w]
-                                            )
-                                        except (ValueError, TypeError):
-                                            smooth_val = None
-                                    else:
-                                        try:
-                                            smooth_val = float(inner_smooth_w)
-                                        except (ValueError, TypeError):
-                                            smooth_val = None
-
-                                inner_series = sub_df[target_col]
-                                if smooth_val is not None and smooth_val > 0:
-                                    inner_series = apply_series_smoothing(
-                                        inner_series,
-                                        time_series=time_series,
-                                        smooth_window=smooth_val,
-                                        method=inner_smooth_method,
-                                    )
-
-                                if "doubling" in inner_eval or "倍增" in inner_eval:
-                                    interpolate = bool(
-                                        inner_target.get("interpolate", False)
-                                    )
-                                    try:
-                                        i_metric_val = calculate_doubling_time(
-                                            inner_series,
-                                            time_series,
-                                            interpolate=interpolate,
-                                        )
-                                    except TypeError:
-                                        i_metric_val = calculate_doubling_time(
-                                            inner_series, time_series
-                                        )
-                                elif "final" in inner_eval or "last" in inner_eval:
-                                    i_metric_val = get_final_value(inner_series)
-                                elif "min" in inner_eval or "nadir" in inner_eval:
-                                    i_metric_val = get_min_value(inner_series)
-                                elif (
-                                    "turn" in inner_eval
-                                    or "self" in inner_eval
-                                    or "拐点" in inner_eval
-                                ):
-                                    i_metric_val = time_of_turning_point(
-                                        inner_series,
-                                        time_series,
-                                        smooth_window=smooth_val,
-                                    )
-
-                            job_dir = os.path.dirname(res_path)
-                            if job_dir:
-                                shutil.rmtree(job_dir, ignore_errors=True)
-                        except Exception as exc:
-                            logger.debug(
-                                f"Failed to read inner iteration result: {exc}"
-                            )
-
-                    if "final" in inner_eval:
-                        inner_target_threshold = 2.0 * o_mid
-                    else:
-                        inner_target_threshold = curr_td
-
-                    is_inner_success = False
-                    if i_metric_val is not None and not pd.isna(i_metric_val):
-                        if inner_comparator in ("<=", "le", "<"):
-                            is_inner_success = i_metric_val <= inner_target_threshold
-                        else:
-                            is_inner_success = i_metric_val >= inner_target_threshold
+                    iter_id = f"{job_id_prefix}_td{int(curr_td)}_out{o_iter}_in{i_iter}"
+                    is_inner_success, i_metric_val, sub_df, i_res = (
+                        _evaluate_inner_candidate(
+                            current_outer_job_params, i_mid, curr_td, o_mid, iter_id
+                        )
+                    )
+                    total_inner_evals += 1
 
                     if is_inner_success:
                         inner_best_param = i_mid
                         inner_best_val = i_metric_val
                         inner_best_df = sub_df
                         i_high = i_mid
+                        i_res_hi = i_res
                     else:
                         i_low = i_mid
+                        i_res_lo = i_res
+
+                if np.isfinite(inner_best_param):
+                    if lambda_prev is not None and np.isfinite(lambda_prev):
+                        last_lambda_delta = abs(inner_best_param - lambda_prev)
+                    lambda_prev = inner_best_param
 
                 o_metric_val = float("-inf")
                 if inner_best_df is not None:
@@ -842,24 +1057,137 @@ class NestedBisectionOptimizer:
                     f"{'SUCCESS' if is_outer_success else 'DEFICIT'}"
                 )
 
+                outer_residual = (
+                    (float(o_metric_val) - effective_outer_thresh)
+                    if (o_metric_val is not None and np.isfinite(o_metric_val))
+                    else None
+                )
+                if (
+                    outer_comparator not in (">=", "ge", ">")
+                    and outer_residual is not None
+                ):
+                    outer_residual = -outer_residual
+
                 if is_outer_success:
                     best_successful_outer_param = o_mid
                     best_successful_inner_param = inner_best_param
                     best_successful_outer_val = o_metric_val
                     best_successful_inner_val = inner_best_val
+                    last_effective_outer_thresh = effective_outer_thresh
                     o_high = o_mid
+                    o_res_hi = outer_residual
                 else:
                     o_low = o_mid
+                    o_res_lo = outer_residual
 
-            if best_successful_outer_param == float("inf"):
-                best_successful_outer_param = o_high
-            if best_successful_inner_param == float("inf"):
-                best_successful_inner_param = i_high
+            # Never overwrite infeasible bounds with o_high / i_high: retain float("inf")
+            verify_replay_cfg = nested_cfg.get("verify_replay")
+            should_replay = (
+                bool(verify_replay_cfg)
+                if verify_replay_cfg is not None
+                else os.path.isfile(str(fast_context.get("exe", "")))
+            )
+            r_out_rep = float("nan")
+            r_in_rep = float("nan")
+            r_plant_rep = float("nan")
+            rep_outer_thresh = last_effective_outer_thresh
+            if (
+                should_replay
+                and np.isfinite(best_successful_outer_param)
+                and np.isfinite(best_successful_inner_param)
+            ):
+                rep_params = job_params.copy()
+                rep_params[outer_param] = best_successful_outer_param
+                rep_params[inner_param] = best_successful_inner_param
+                rep_sim_cfg = dict(sim_config)
+                base_tol = float(rep_sim_cfg.get("tolerance", 1e-6))
+                rep_sim_cfg["tolerance"] = min(base_tol * 0.1, 1e-7)
+                rep_path = run_fast_subprocess_job(
+                    rep_params,
+                    f"{job_id_prefix}_td{int(curr_td)}_verify_replay",
+                    fast_context["exe"],
+                    fast_context["xml"],
+                    fast_context["om_bin"],
+                    fast_context["temp_dir"],
+                    rep_sim_cfg,
+                    inplace_execution=False,
+                )
+                if rep_path and os.path.exists(rep_path):
+                    try:
+                        df_rep = pd.read_csv(rep_path)
+                        # Dynamically resolve outer reserve threshold from replay columns (matching outer loop)
+                        rep_thresh_col = (
+                            outer_target.get("threshold_source")
+                            or outer_target.get("reserve_source")
+                            or outer_cfg.get("threshold_source")
+                            or outer_cfg.get("reserve_column")
+                            or job_params.get("reserve_column")
+                        )
+                        if rep_thresh_col and rep_thresh_col in df_rep.columns:
+                            rep_outer_thresh = float(df_rep[rep_thresh_col].iloc[-1])
+                        else:
+                            for cand_col in (
+                                "comp11_Storage.I_reserve_req",
+                                "I_reserve_req",
+                                "sds.I_reserve_req",
+                                "Cycle.I_reserve_req",
+                            ):
+                                if cand_col in df_rep.columns:
+                                    rep_outer_thresh = float(df_rep[cand_col].iloc[-1])
+                                    break
+
+                        tcol = outer_source if outer_source in df_rep.columns else None
+                        if not tcol:
+                            from tricys.analysis.tritium_cycle import detect_sds_column
+
+                            tcol = detect_sds_column(df_rep)
+                        if tcol and tcol in df_rep.columns:
+                            t_rep = df_rep["time"].to_numpy(dtype=float) / time_factor
+                            y_rep = df_rep[tcol].to_numpy(dtype=float)
+                            rep_mask = (t_rep <= curr_td) & (t_rep > 0.0)
+                            if not np.any(rep_mask):
+                                rep_mask = t_rep <= curr_td
+                            r_out_rep = (
+                                float(np.min(y_rep[rep_mask])) - rep_outer_thresh
+                            )
+                            try:
+                                from scipy.interpolate import PchipInterpolator
+
+                                _, uniq_idx = np.unique(t_rep, return_index=True)
+                                if len(uniq_idx) >= 2:
+                                    pchip = PchipInterpolator(
+                                        t_rep[uniq_idx], y_rep[uniq_idx]
+                                    )
+                                    y_td = float(pchip(curr_td))
+                                else:
+                                    y_td = float(np.interp(curr_td, t_rep, y_rep))
+                            except Exception:
+                                y_td = float(np.interp(curr_td, t_rep, y_rep))
+                            r_in_rep = y_td - 2.0 * best_successful_outer_param
+                        for mcol in (
+                            "plant_mass_residual",
+                            "mass_balance_error",
+                            "Cycle.plant_mass_residual",
+                        ):
+                            if mcol in df_rep.columns:
+                                r_plant_rep = float(
+                                    np.max(np.abs(df_rep[mcol].to_numpy(dtype=float)))
+                                )
+                                break
+                    finally:
+                        rep_dir = os.path.dirname(rep_path)
+                        if rep_dir:
+                            shutil.rmtree(rep_dir, ignore_errors=True)
 
             suffix = f"({curr_td} units)" if is_list_input else ""
             all_optimal_params[f"{outer_param}{suffix}"] = best_successful_outer_param
             all_optimal_params[f"{inner_metric_name}{suffix}"] = (
                 best_successful_inner_param
+            )
+            all_optimal_values[f"I_S0_net{suffix}"] = (
+                float(best_successful_outer_param - rep_outer_thresh)
+                if np.isfinite(best_successful_outer_param)
+                else float("inf")
             )
             all_optimal_values[f"Min_Value_for_{outer_param}{suffix}"] = (
                 best_successful_outer_val
@@ -867,6 +1195,14 @@ class NestedBisectionOptimizer:
             all_optimal_values[f"Doubling_Time_for_{inner_metric_name}{suffix}"] = (
                 best_successful_inner_val
             )
+            all_optimal_values[f"Total_ODE_Evaluations{suffix}"] = float(
+                total_inner_evals
+            )
+            if np.isfinite(r_out_rep):
+                all_optimal_values[f"Replay_R_out{suffix}"] = r_out_rep
+                all_optimal_values[f"Replay_R_in{suffix}"] = r_in_rep
+            if np.isfinite(r_plant_rep):
+                all_optimal_values[f"Replay_R_plant{suffix}"] = r_plant_rep
 
         return all_optimal_params, all_optimal_values
 
@@ -943,43 +1279,46 @@ class OptimizationEngine:
                     fast_context=fast_context,
                 )
             elif track == "auto":
-                # Auto-routing based on model linearity & threshold presence
-                model_cfg = config.get("model", {})
-                model_file = str(model_cfg.get("fileName", "")).lower()
-                model_name = str(model_cfg.get("modelName", "")).lower()
-
-                has_thresholds = (
-                    any(
-                        k in job_params
-                        for k in ("I_th", "threshold_inv", "retention_thresh")
-                    )
-                    or "cfedr" in model_file
-                    or "cfedr" in model_name
+                # Auto-routing governed by upstream threshold infinity norm h_max = max_i |I_th,i|
+                h_max, _, _ = compute_upstream_threshold_inf_norm(config, job_params)
+                logger.info(
+                    f"[OptimizationEngine] Auto-dispatch h_max = {h_max:.4g} g "
+                    f"-> {'Track 1 (DualBasis)' if h_max == 0.0 else 'Track 2 (NestedBisection)'}"
                 )
 
-                if not has_thresholds and (
-                    "outer" not in nested_opt_cfg
-                    or not nested_opt_cfg.get("outer", {}).get("search_bounds")
-                ):
+                if h_max == 0.0:
                     prefix = f"job_{job_id}_track1"
-                    from tricys.analysis.dual_basis import DualBasisOptimizer
+                    from tricys.analysis.dual_basis import (
+                        DualBasisOptimizer,
+                        NonlinearityDetectedError,
+                    )
 
-                    return DualBasisOptimizer.run_dual_basis_fast(
-                        config=config,
-                        job_params=job_params,
-                        job_id_prefix=prefix,
-                        opt_cfg=nested_opt_cfg,
-                        fast_context=fast_context,
-                    )
-                else:
-                    prefix = f"job_{job_id}_nested"
-                    return NestedBisectionOptimizer.run_nested_bisection_fast(
-                        config=config,
-                        job_params=job_params,
-                        job_id_prefix=prefix,
-                        nested_cfg=nested_opt_cfg,
-                        fast_context=fast_context,
-                    )
+                    auto_opt_cfg = dict(nested_opt_cfg)
+                    t1_sub = dict(auto_opt_cfg.get("track1") or {})
+                    t1_sub.setdefault("raise_on_nonlinearity", True)
+                    auto_opt_cfg["track1"] = t1_sub
+                    try:
+                        return DualBasisOptimizer.run_dual_basis_fast(
+                            config=config,
+                            job_params=job_params,
+                            job_id_prefix=prefix,
+                            opt_cfg=auto_opt_cfg,
+                            fast_context=fast_context,
+                        )
+                    except NonlinearityDetectedError as exc:
+                        logger.warning(
+                            f"[OptimizationEngine] Track 1 replay guard triggered ({exc}); "
+                            f"falling back automatically to Track 2."
+                        )
+
+                prefix = f"job_{job_id}_nested"
+                return NestedBisectionOptimizer.run_nested_bisection_fast(
+                    config=config,
+                    job_params=job_params,
+                    job_id_prefix=prefix,
+                    nested_cfg=nested_opt_cfg,
+                    fast_context=fast_context,
+                )
 
             # Default fallback: preserve existing NestedBisectionOptimizer behavior
             prefix = f"job_{job_id}_nested"

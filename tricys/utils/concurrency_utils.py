@@ -5,6 +5,30 @@ from typing import Optional, Union
 logger = logging.getLogger(__name__)
 
 
+SINGLE_THREAD_BLAS_ENV = {
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "NUMEXPR_NUM_THREADS": "1",
+    "TRICYS_WORKER_DEPTH": "1",
+}
+
+
+def apply_single_level_concurrency_env(
+    env: Optional[dict[str, str]] = None,
+) -> dict[str, str]:
+    """Enforces single-thread BLAS/OpenMP and single-level worker depth inside pool workers.
+
+    Prevents thread oversubscription and nested multiprocessing deadlocks when outer
+    parametric sweeps or sensitivity analyses run concurrently.
+    """
+    target = os.environ if env is None else env
+    for key, val in SINGLE_THREAD_BLAS_ENV.items():
+        target[key] = val
+    return dict(target)
+
+
 def get_safe_max_workers(
     user_requested_limit: Optional[Union[int, str]] = None,
     maximize: bool = False,
@@ -29,6 +53,13 @@ def get_safe_max_workers(
     Returns:
         The actual number of workers to use (integer >= 1).
     """
+    # 0. Single-level nested concurrency lock inside worker subprocesses
+    if os.environ.get("TRICYS_WORKER_DEPTH") == "1" and not maximize:
+        logger.debug(
+            "Single-level concurrency lock active (TRICYS_WORKER_DEPTH=1): forcing max_workers=1."
+        )
+        return 1
+
     total_cores = os.cpu_count() or 1
     final_workers = 1
 

@@ -151,7 +151,7 @@ class ScenarioConfig(BaseDTO):
     @classmethod
     def validate_stop_time(cls, v: float) -> float:
         if v <= 0.0:
-            raise ValueError(f"stopTime must be a positive float in seconds, got {v}")
+            raise ValueError(f"stopTime must be a positive float in hours, got {v}")
         return float(v)
 
 
@@ -346,13 +346,13 @@ class SafetyAuditorConfig(BaseDTO):
         default_factory=list,
         description="Glob patterns excluded from matched inventory/rate columns (e.g. *.inv_D, *.non_tritium_*, *.diag_*)",
     )
-    time_unit: Literal["s", "h"] = Field(
-        default="s",
-        description="Unit of the simulation result time column ('s' or 'h')",
+    time_unit: Optional[Literal["s", "h"]] = Field(
+        default=None,
+        description="Unit of the simulation result time column ('s' or 'h'); defaults to scenario.time_base when omitted",
     )
-    rate_time_unit: Literal["s", "h"] = Field(
-        default="s",
-        description="Denominator time unit of rate columns ('s' for g/s, 'h' for g/h)",
+    rate_time_unit: Optional[Literal["s", "h"]] = Field(
+        default=None,
+        description="Denominator time unit of rate columns ('s' for g/s, 'h' for g/h); defaults to scenario.time_base when omitted",
     )
     subsystems: List[str] = Field(
         default_factory=list, description="Subsystems to include in audit"
@@ -460,20 +460,46 @@ class Track1BasisConfig(BaseDTO):
         default=1e-5,
         description="Relative convergence tolerance for algebraic bisection mode",
     )
+    verify_replay: Optional[bool] = Field(
+        default=None,
+        description="Run independent tight-tolerance DASSL verification replay after Track 1 solution",
+    )
+    raise_on_nonlinearity: bool = Field(
+        default=False,
+        description="Raise NonlinearityDetectedError if replay residual exceeds guard tolerance",
+    )
+    lambda_eff: Optional[float] = Field(
+        default=None,
+        description="Optional explicit effective SDS decay/loss rate (h^-1) override",
+    )
 
 
 class NestedBisectionConfig(BaseDTO):
     """Nested/bi-level bisection optimization specification supporting Dual-Track."""
 
-    track: Literal["auto", "track1_basis", "track2_bisection"] = Field(
-        default="auto",
-        description=(
-            "Solving track: 'auto' (auto detect), 'track1_basis' (dual-basis closed-form), 'track2_bisection' (nested bisection)"
-        ),
+    track: Literal["auto", "track1_basis", "track2_bisection", "track1", "track2"] = (
+        Field(
+            default="auto",
+            description=(
+                "Solving track: 'auto' (auto detect), 'track1_basis'/'track1' (dual-basis closed-form), 'track2_bisection'/'track2' (nested bisection)"
+            ),
+        )
     )
     algorithm: Optional[str] = Field(
         default="nested_bisection",
         description="Optimization algorithm identifier",
+    )
+    hot_start: bool = Field(
+        default=True,
+        description="Enable directional narrow-band inner hot-start across outer iterations",
+    )
+    safeguarded_secant: bool = Field(
+        default=True,
+        description="Enable interior-safeguarded secant acceleration with midpoint fallback",
+    )
+    verify_replay: Optional[bool] = Field(
+        default=None,
+        description="Run independent tight-tolerance DASSL verification replay after Track 2 solution",
     )
     track1: Optional[Track1BasisConfig] = Field(
         default_factory=Track1BasisConfig,
@@ -493,13 +519,27 @@ class OptimizeTaskConfig(BaseDTO):
     """Level 2 task configuration for standalone closed-loop optimization."""
 
     type: Literal["optimize"] = "optimize"
-    track: Literal["auto", "track1_basis", "track2_bisection"] = Field(
-        default="auto",
-        description="Solving track selector",
+    track: Literal["auto", "track1_basis", "track2_bisection", "track1", "track2"] = (
+        Field(
+            default="auto",
+            description="Solving track selector",
+        )
     )
     algorithm: Optional[str] = Field(
         default="nested_bisection",
         description="Optimization algorithm identifier",
+    )
+    hot_start: bool = Field(
+        default=True,
+        description="Enable directional narrow-band inner hot-start across outer iterations",
+    )
+    safeguarded_secant: bool = Field(
+        default=True,
+        description="Enable interior-safeguarded secant acceleration with midpoint fallback",
+    )
+    verify_replay: Optional[bool] = Field(
+        default=None,
+        description="Run independent tight-tolerance DASSL verification replay",
     )
     track1: Optional[Track1BasisConfig] = Field(
         default_factory=Track1BasisConfig,
@@ -596,10 +636,15 @@ class SensitivityTaskConfig(BaseDTO):
     """Level 2 task configuration for global sensitivity and uncertainty analysis."""
 
     type: Literal["sensitivity"] = "sensitivity"
-    method: Literal["sobol", "latin", "morris"] = Field(
-        default="sobol", description="Sampling algorithm: sobol, latin, or morris"
+    method: Literal["sobol", "latin", "morris", "fast"] = Field(
+        default="sobol",
+        description="Sampling algorithm: sobol, latin, morris, or fast",
     )
     samples: int = Field(default=128, description="Base sample count N")
+    calc_second_order: bool = Field(
+        default=False,
+        description="Compute second-order Sobol interaction indices S2 (uses N*(2D+2) samples when True)",
+    )
     seed: Optional[int] = Field(
         default=None, description="Random number generator seed"
     )
@@ -642,6 +687,9 @@ class SubsystemSpec(BaseDTO):
     )
     handler_script_path: Optional[str] = Field(
         default=None, description="External script path for subsystem handler"
+    )
+    time_scale_coordination: Optional[Dict[str, Any]] = Field(
+        default=None, description="Online multi-rate time-scale coordination settings"
     )
     local_mass_control: Optional[Dict[str, Any]] = Field(
         default=None, description="Online local mass conservation controls"
@@ -693,7 +741,13 @@ class CosimTaskConfig(BaseDTO):
     """Level 2 task configuration for multi-physics co-simulation."""
 
     type: Literal["cosim"] = "cosim"
-    mode: str = Field(
+    mode: Literal[
+        "offline_table",
+        "online_step",
+        "parameter_injection",
+        "subsystem_replacement",
+        "fmi_online",
+    ] = Field(
         default="offline_table",
         description="Coupling mode: offline_table (subsystem_replacement), online_step (fmi_online), or parameter_injection",
     )
@@ -732,6 +786,24 @@ class CosimTaskConfig(BaseDTO):
     auditor: Optional[SafetyAuditorConfig] = Field(
         default=None, description="Task-level mass balance auditor configuration"
     )
+
+    @model_validator(mode="after")
+    def validate_cosim_contracts(self) -> "CosimTaskConfig":
+        if self.mode in ("offline_table", "subsystem_replacement"):
+            for sub in self.subsystems:
+                if sub.substitute_model:
+                    raise ValueError(
+                        f"offline_table mode auto-synthesizes CombiTimeTable interceptors and "
+                        f"forbids manual substitute_model ('{sub.substitute_model}') on target '{sub.target}'."
+                    )
+        elif self.mode in ("online_step", "fmi_online"):
+            for sub in self.subsystems:
+                if sub.substitute_model:
+                    raise ValueError(
+                        f"online_step mode preserves Modelica source via zero-invasion SSP/FMI coupling and "
+                        f"forbids manual substitute_model ('{sub.substitute_model}') on target '{sub.target}'."
+                    )
+        return self
 
 
 # TaskTypeUnion enforces that task.type must be one of the valid computation types.

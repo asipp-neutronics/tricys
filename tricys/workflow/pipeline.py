@@ -4,11 +4,13 @@ import logging
 import time
 from typing import List, Optional
 
+from tricys.plugins.safety_plugin import MassBalanceViolationError
 from tricys.workflow.base import (
     BaseSimulationEngine,
     PipelineError,
     PostprocessPlugin,
     PreprocessPlugin,
+    SecurityValidationError,
 )
 from tricys.workflow.context import PipelineContext
 
@@ -120,8 +122,20 @@ class WorkflowPipeline:
                 logger.debug(
                     f"[{self.name}] Postprocess plugin '{plugin_name}' finished in {elapsed:.3f}s"
                 )
+            except (
+                MassBalanceViolationError,
+                SecurityValidationError,
+                PipelineError,
+            ) as fatal_exc:
+                # Fail-closed invariant: never swallow safety, mass-conservation, or security aborts
+                context.execution_status = "failed"
+                context.execution_error = (
+                    f"Fatal postprocessing abort in '{plugin_name}': {fatal_exc}"
+                )
+                logger.error(context.execution_error, exc_info=True)
+                raise
             except Exception as exc:
-                # Log postprocessing error but allow remaining pipeline postprocessors or mark warning
+                # Log non-fatal postprocessing error (e.g., optional plotting/reporting)
                 logger.error(
                     f"[{self.name}] Postprocessing plugin '{plugin_name}' failed: {exc}",
                     exc_info=True,

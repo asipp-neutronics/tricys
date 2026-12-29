@@ -145,6 +145,48 @@ class SimulationSetupPlugin(PreprocessPlugin):
         # Explicit parameter injection (Pure Pipeline Mode priority)
         if self.parameters is not None:
             task_type = (self.task_type or "simulate").lower()
+            if task_type == "sensitivity" and isinstance(self.parameters, dict):
+                task_cfg = context.config.get("task", {})
+                if not isinstance(task_cfg, dict):
+                    task_cfg = {}
+                method = str(
+                    self.params.get("sampling_method")
+                    or self.params.get("method")
+                    or task_cfg.get("method", "sobol")
+                ).lower()
+                sample_n = int(
+                    self.params.get("samples")
+                    if self.params.get("samples") is not None
+                    else task_cfg.get("samples", 64)
+                )
+                calc_second_order = bool(
+                    self.params.get("calc_second_order")
+                    if "calc_second_order" in self.params
+                    else task_cfg.get("calc_second_order", False)
+                )
+                seed = (
+                    self.params.get("seed")
+                    if "seed" in self.params
+                    else task_cfg.get("seed")
+                )
+                engine = SamplingEngine(
+                    specs=self.parameters,
+                    method=method,
+                    sample_n=sample_n,
+                    calc_second_order=calc_second_order,
+                    seed=seed,
+                )
+                jobs = engine.generate_jobs()
+                context.jobs = jobs
+                context.set_metadata("sampling_method", engine.method)
+                if engine.is_statistical() and engine.problem:
+                    context.set_metadata("sampling_problem", engine.problem)
+                context.set_metadata("total_jobs", len(jobs))
+                logger.info(
+                    f"Generated {len(jobs)} sensitivity sampling job(s) from explicit parameters "
+                    f"(method: {engine.method})"
+                )
+                return
             if isinstance(self.parameters, dict):
                 # Check if dictionary contains sweep lists, e.g. {"Cycle.sds.V": [1.2, 1.5]}
                 has_list_values = any(

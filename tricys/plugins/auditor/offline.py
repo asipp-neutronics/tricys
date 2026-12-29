@@ -35,6 +35,16 @@ def parse_auditor_config(config_dict: dict[str, Any]) -> AuditorConfig:
     if isinstance(patterns_data, dict) and patterns_data.get("exclude"):
         exclude_list.extend(list(patterns_data.get("exclude", [])))
 
+    # Align default time_unit / rate_time_unit with scenario/simulation time_base when omitted
+    tb = (config_dict.get("scenario", {}) or {}).get("time_base") or (
+        config_dict.get("simulation", {}) or {}
+    ).get("time_base")
+    default_unit = (
+        "h" if str(tb or "").strip().lower() in ("h", "hr", "hour", "hours") else "s"
+    )
+    raw_time_u = auditor_data.get("time_unit")
+    raw_rate_u = auditor_data.get("rate_time_unit")
+
     return AuditorConfig(
         enabled=bool(auditor_data.get("enabled", False)),
         warn_threshold_g=float(auditor_data.get("warn_threshold_g", 0.5)),
@@ -49,8 +59,8 @@ def parse_auditor_config(config_dict: dict[str, Any]) -> AuditorConfig:
         cumulative_burn_patterns=list(patterns_data.get("cumulative_burn", [])),
         cumulative_decay_patterns=list(patterns_data.get("cumulative_decay", [])),
         exclude_patterns=exclude_list,
-        time_unit=str(auditor_data.get("time_unit", "s")).strip().lower(),
-        rate_time_unit=str(auditor_data.get("rate_time_unit", "s")).strip().lower(),
+        time_unit=str(raw_time_u if raw_time_u else default_unit).strip().lower(),
+        rate_time_unit=str(raw_rate_u if raw_rate_u else default_unit).strip().lower(),
     )
 
 

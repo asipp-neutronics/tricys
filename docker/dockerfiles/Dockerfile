@@ -3,7 +3,7 @@
 # Multi-fidelity Tritium Fuel Cycle Simulation & Digital Twin Platform:
 #   1. Physics Kernels:
 #      - FESTIM v2.0 + DOLFINx 0.9.0 + Gmsh + PETSc + SLEPc (Component-level FEM)
-#      - OpenModelica 1.27.1 + OMSimulator + OMPython (System DAE & SSP/FMI)
+#      - OpenModelica 1.27.2 + OMSimulator + OMPython (System DAE & SSP/FMI)
 #      - Solidified Modelica Standard Library (MSL 3.2.3, 4.0.0, 4.1.0)
 #      - DWSIM 9.0.5 + .NET 8 Runtime + pythonnet (Headless Cryogenic Distillation Process Simulation)
 #      - CasADi >=3.6 (H2ISO Cryogenic Distillation MESH Solver)

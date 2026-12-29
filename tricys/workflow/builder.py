@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import heapq
 import logging
 import os
 from typing import Any, Dict, List, Optional
 
-from tricys.workflow.base import PipelineError
+from tricys.workflow.base import PipelineError, SecurityValidationError
 from tricys.workflow.pipeline import WorkflowPipeline
 from tricys.workflow.registry import PluginRegistry
 
@@ -139,19 +140,20 @@ class PipelineBuilder:
                         adj[i].append(j)
                         in_degree[j] += 1
 
-        # Kahn's algorithm preserving original indices for stable sort
+        # Kahn's algorithm with a min-heap over original indices for strict stability
         queue = [i for i in range(n) if in_degree[i] == 0]
+        heapq.heapify(queue)
         sorted_indices = []
 
         while queue:
-            # Pop smallest original index to maintain stability
-            curr = queue.pop(0)
+            # Pop smallest original index to maintain strict lexicographical stability
+            curr = heapq.heappop(queue)
             sorted_indices.append(curr)
 
             for neighbor in adj[curr]:
                 in_degree[neighbor] -= 1
                 if in_degree[neighbor] == 0:
-                    queue.append(neighbor)
+                    heapq.heappush(queue, neighbor)
 
         # If all resolved without cycle, return reordered plugins
         if len(sorted_indices) == n:
@@ -162,11 +164,15 @@ class PipelineBuilder:
                 )
             return [plugins[idx] for idx in sorted_indices]
 
-        # In case of unresolved cycles, fall back to original declaration
-        logger.warning(
-            "Cyclic or unresolved dependency detected in plugins, falling back to original order"
-        )
-        return list(plugins)
+        # Fail-closed on cyclic plugin dependency graphs rather than executing in arbitrary order
+        unresolved = [
+            getattr(plugins[i], "name", plugins[i].__class__.__name__)
+            for i in range(n)
+            if i not in sorted_indices
+        ]
+        msg = f"Cyclic or unresolved dependency detected in workflow plugins: {unresolved}"
+        logger.error(msg)
+        raise PipelineError(msg)
 
     @classmethod
     def _build_by_inference(
@@ -356,6 +362,8 @@ class PipelineBuilder:
                 )
                 if plugin:
                     preprocessors.append(plugin)
+            except SecurityValidationError:
+                raise
             except Exception as e:
                 logger.warning(
                     f"Could not load explicit preprocess plugin: {p_spec}. {e}"
@@ -368,6 +376,8 @@ class PipelineBuilder:
                 )
                 if plugin:
                     postprocessors.append(plugin)
+            except SecurityValidationError:
+                raise
             except Exception as e:
                 logger.warning(
                     f"Could not load explicit postprocess plugin: {p_spec}. {e}"
@@ -431,6 +441,14 @@ class PipelineBuilder:
             setup_params["parameters"] = task_cfg["parameters"]
         if "type" in task_cfg:
             setup_params["task_type"] = task_cfg["type"]
+        if str(task_cfg.get("type", "")).lower() == "sensitivity":
+            setup_params["sampling_method"] = task_cfg.get("method", "sobol")
+            if "samples" in task_cfg:
+                setup_params["samples"] = task_cfg["samples"]
+            if "calc_second_order" in task_cfg:
+                setup_params["calc_second_order"] = bool(task_cfg["calc_second_order"])
+            if "seed" in task_cfg and task_cfg["seed"] is not None:
+                setup_params["seed"] = task_cfg["seed"]
         preprocessing.append({"name": "setup", "params": setup_params})
 
         # 2. FOC pulse injection

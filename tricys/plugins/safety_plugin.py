@@ -151,11 +151,20 @@ class SafetyAuditorPlugin(PostprocessPlugin):
                     f"Processor={audit_result.get('processor_final_inventory', 0.0):.4f} g)."
                 )
             else:
-                auditor_cfg = parse_auditor_config(
-                    {"auditor": auditor_cfg_raw}
-                    if "auditor" not in auditor_cfg_raw
-                    else auditor_cfg_raw
+                cfg_for_parser = (
+                    dict(auditor_cfg_raw)
+                    if "auditor" in auditor_cfg_raw
+                    else {"auditor": auditor_cfg_raw}
                 )
+                if "scenario" not in cfg_for_parser and isinstance(
+                    context.config.get("scenario"), dict
+                ):
+                    cfg_for_parser["scenario"] = context.config["scenario"]
+                if "simulation" not in cfg_for_parser and isinstance(
+                    context.config.get("simulation"), dict
+                ):
+                    cfg_for_parser["simulation"] = context.config["simulation"]
+                auditor_cfg = parse_auditor_config(cfg_for_parser)
                 audit_result = perform_offline_audit(
                     context.results_store_path, auditor_cfg
                 )

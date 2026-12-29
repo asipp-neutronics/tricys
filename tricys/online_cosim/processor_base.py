@@ -32,6 +32,9 @@ def normalize_output_mapping(value: Any) -> dict[str, Any]:
 class AbstractTrackProcessor(ABC):
     """Minimal lifecycle contract for one online co-simulation processor."""
 
+    # Explicit unit contract for get_decay_rate() / get_release_rate() ("h" -> g/h, "s" -> g/s)
+    rate_time_unit: str = "h"
+
     @abstractmethod
     def initialize(self, context: TrackProcessorContext) -> None:
         """Prepare the processor for subsequent `process` calls."""
@@ -54,14 +57,16 @@ class AbstractTrackProcessor(ABC):
 
     def get_decay_rate(self) -> float:
         """
-        Report the radioactive decay rate for Tritium (in g/s).
+        Report the radioactive decay rate for Tritium in g/h (aligned with
+        UnifiedStateVector fluxes and dt_slow_h; override rate_time_unit='s' if reporting g/s).
         Returns 0.0 by default.
         """
         return 0.0
 
     def get_release_rate(self) -> float:
         """
-        Report the environmental release rate for Tritium (in g/s).
+        Report the environmental release rate for Tritium in g/h (aligned with
+        UnifiedStateVector fluxes and dt_slow_h; override rate_time_unit='s' if reporting g/s).
         Returns 0.0 by default.
         """
         return 0.0

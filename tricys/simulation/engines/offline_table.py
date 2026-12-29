@@ -22,7 +22,10 @@ from tricys.core.modelica import (
     load_modelica_package,
     prepare_modelica_source,
 )
-from tricys.utils.concurrency_utils import get_safe_max_workers
+from tricys.utils.concurrency_utils import (
+    apply_single_level_concurrency_env,
+    get_safe_max_workers,
+)
 from tricys.utils.file_utils import get_unique_filename
 from tricys.workflow.base import BaseSimulationEngine, JobExecutionError
 from tricys.workflow.context import PipelineContext
@@ -425,7 +428,10 @@ class OfflineTableEngine(BaseSimulationEngine):
             pool_args = [
                 (context.config, job_params, i) for i, job_params in enumerate(jobs, 1)
             ]
-            with multiprocessing.Pool(processes=max_workers) as pool:
+            with multiprocessing.Pool(
+                processes=max_workers,
+                initializer=apply_single_level_concurrency_env,
+            ) as pool:
                 for job_id, job_p, res_path, err in pool.imap_unordered(
                     mp_cosim_job_worker, pool_args
                 ):

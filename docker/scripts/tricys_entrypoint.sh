@@ -249,6 +249,10 @@ case "${cmd}" in
     run_as_appuser pytest test/ -v "$@"
     ;;
 
+  tricys)
+    run_as_appuser tricys "$@"
+    ;;
+
   run|workflow)
     cd "${TRICYS_DIR}"
     run_as_appuser tricys run "$@"
@@ -275,7 +279,7 @@ case "${cmd}" in
     ;;
 
   -*)
-    exec tricys "${cmd}" "$@"
+    run_as_appuser tricys "${cmd}" "$@"
     ;;
 
   *)

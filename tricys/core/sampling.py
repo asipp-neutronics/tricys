@@ -32,13 +32,13 @@ def build_salib_problem(
             if dist not in valid_dists:
                 dist = "unif"
         elif isinstance(spec, (list, tuple)) and len(spec) >= 2:
-            param_bounds = [float(spec[0]), float(spec[1])]
+            param_bounds = [float(x) for x in spec]
             dist = "unif"
         else:
             continue
 
         names.append(param_name)
-        bounds.append([float(param_bounds[0]), float(param_bounds[1])])
+        bounds.append([float(x) for x in param_bounds])
         dists.append(dist)
 
     return {
@@ -215,6 +215,7 @@ class SamplingEngine:
             if task_type == "sensitivity":
                 method = task_cfg.get("method", "sobol").lower()
                 sample_n = task_cfg.get("samples", 64)
+                calc_second_order = bool(task_cfg.get("calc_second_order", False))
                 seed = task_cfg.get("seed")
                 specs = task_cfg.get("parameters", {})
                 if specs:
@@ -222,6 +223,7 @@ class SamplingEngine:
                         specs=specs,
                         method=method,
                         sample_n=int(sample_n),
+                        calc_second_order=calc_second_order,
                         seed=seed,
                     )
             elif task_type == "sweep":

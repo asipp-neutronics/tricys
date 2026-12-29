@@ -15,7 +15,10 @@ from tricys.core.modelica import (
     load_modelica_package,
     prepare_modelica_source,
 )
-from tricys.utils.concurrency_utils import get_safe_max_workers
+from tricys.utils.concurrency_utils import (
+    apply_single_level_concurrency_env,
+    get_safe_max_workers,
+)
 from tricys.workflow.base import BaseSimulationEngine, JobExecutionError
 from tricys.workflow.context import PipelineContext
 from tricys.workflow.registry import register_simulation_engine
@@ -155,6 +158,7 @@ def run_fast_subprocess_job(
         cmd.extend(shlex.split(sim_config["simflags"]))
 
     env = os.environ.copy()
+    apply_single_level_concurrency_env(env)
     if sys.platform == "win32":
         env["PATH"] = om_bin_path + os.pathsep + env.get("PATH", "")
 
@@ -191,22 +195,38 @@ def mp_fast_job_worker(
         config = kwargs_copy.pop("config", None)
         fast_context = kwargs_copy.pop("fast_context", None)
 
-        res = run_fast_subprocess_job(job_params, job_id, **kwargs_copy)
-        if not res or not os.path.exists(res):
-            return job_id, job_params, "", f"Job {job_id} generated no output"
-
-        # Controlled bisection / nested optimization in execution layer
+        task_type = (
+            config.get("task", {}).get("type") if isinstance(config, dict) else None
+        )
+        has_opt = False
         if config and fast_context:
+            from tricys.analysis.optimizer import OptimizationEngine
+
+            has_opt = OptimizationEngine.has_optimization(config)
+
+        res = ""
+        if not (has_opt and task_type == "optimize"):
+            res = run_fast_subprocess_job(job_params, job_id, **kwargs_copy)
+            if not res or not os.path.exists(res):
+                return job_id, job_params, "", f"Job {job_id} generated no output"
+
+        # Controlled bisection / nested optimization in execution layer (fail-closed)
+        if has_opt and config and fast_context:
             try:
                 from tricys.analysis.optimizer import OptimizationEngine
 
-                if OptimizationEngine.has_optimization(config):
-                    opt_params, opt_values = OptimizationEngine.execute_tasks(
-                        config, job_params, job_id, fast_context
-                    )
-                    job_params = {**job_params, **opt_params, **opt_values}
+                opt_params, opt_values = OptimizationEngine.execute_tasks(
+                    config, job_params, job_id, fast_context
+                )
+                job_params = {**job_params, **opt_params, **opt_values}
             except Exception as opt_exc:
-                logger.warning(f"Job {job_id}: Optimization task failed: {opt_exc}")
+                logger.error(f"Job {job_id}: Optimization task failed: {opt_exc}")
+                return (
+                    job_id,
+                    job_params,
+                    "",
+                    f"Job {job_id}: Optimization task failed: {opt_exc}",
+                )
 
         return job_id, job_params, res, None
     except Exception as exc:
@@ -417,7 +437,10 @@ class StandardSimulationEngine(BaseSimulationEngine):
             completed_count = 0
             total_jobs = len(jobs)
 
-            with multiprocessing.Pool(processes=max_workers) as pool:
+            with multiprocessing.Pool(
+                processes=max_workers,
+                initializer=apply_single_level_concurrency_env,
+            ) as pool:
                 for job_id, job_p, result_path, error in pool.imap_unordered(
                     mp_fast_job_worker, pool_args
                 ):
@@ -428,7 +451,13 @@ class StandardSimulationEngine(BaseSimulationEngine):
                         failures.append((job_id, str(error)))
                     else:
                         df_res = None
-                        if result_path and os.path.exists(result_path):
+                        # Avoid eager RAM accumulation on large sweeps; storage plugin streams
+                        # directly from result_path in bounded batches.
+                        if (
+                            total_jobs <= 16
+                            and result_path
+                            and os.path.exists(result_path)
+                        ):
                             try:
                                 df_res = pd.read_csv(result_path)
                             except Exception:
