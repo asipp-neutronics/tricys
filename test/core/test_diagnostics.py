@@ -86,6 +86,24 @@ def test_level_4_mass_balance_conservation_violation():
     assert record.suggested_fix.action == "check_streams"
 
 
+def test_level_4_model_internal_terminate_guard():
+    """Tests Level 4 recognition of intentional Modelica terminate() guard halts."""
+    err_dbl = RuntimeError("Simulation terminated by SDS: 库存已倍增，停止模拟")
+    rec_dbl = DiagnosticsClassifier.classify(err_dbl)
+    assert rec_dbl.error_level == ErrorLevel.LEVEL_4_PHYSICS
+    assert rec_dbl.error_code == "ERR_MODEL_TERMINATE"
+    assert rec_dbl.suggested_fix is not None
+    assert rec_dbl.suggested_fix.action == "override_guard_parameter"
+    assert (
+        rec_dbl.suggested_fix.modifications["task.parameters.sds.DoubleInventory"]
+        == 1e9
+    )
+
+    err_rel = RuntimeError("terminate() called: Annual tritium release limit exceeded")
+    rec_rel = DiagnosticsClassifier.classify(err_rel)
+    assert rec_rel.error_code == "ERR_MODEL_TERMINATE"
+
+
 def test_diagnostics_barrier_file_emission():
     """Tests that DiagnosticsBarrier generates valid diagnostics.json on intercepted failure."""
     with tempfile.TemporaryDirectory() as tmp_dir:

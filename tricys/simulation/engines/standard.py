@@ -114,7 +114,34 @@ def run_fast_subprocess_job(
     override_file = sim_config.get("override_file") or (
         job_params.get("override_file") if isinstance(job_params, dict) else None
     )
-    if override_file and os.path.exists(override_file):
+    if override_file and os.path.exists(override_file) and override_pairs:
+        # Merge base override_file with per-job parameter overrides (job_params win)
+        merged_map: dict[str, str] = {}
+        ordered_keys: list[str] = []
+        with open(override_file, "r", encoding="utf-8") as base_f:
+            for raw_line in base_f:
+                line = raw_line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k = k.strip()
+                if k not in merged_map:
+                    ordered_keys.append(k)
+                merged_map[k] = v.strip()
+        for pair in override_pairs:
+            k, v = pair.split("=", 1)
+            k = k.strip()
+            if k not in merged_map:
+                ordered_keys.append(k)
+            merged_map[k] = v.strip()
+        merged_override = os.path.abspath(
+            os.path.join(job_workspace, f"job_{job_id}_override.txt")
+        )
+        with open(merged_override, "w", encoding="utf-8") as out_f:
+            for k in ordered_keys:
+                out_f.write(f"{k}={merged_map[k]}\n")
+        cmd.append(f"-overrideFile={merged_override}")
+    elif override_file and os.path.exists(override_file):
         cmd.append(f"-overrideFile={override_file}")
     elif override_pairs:
         override_str = ",".join(override_pairs)
@@ -225,16 +252,18 @@ class StandardSimulationEngine(BaseSimulationEngine):
         jobs = context.jobs or [{}]
 
         explicit_time_base = (
-            self.time_base
-            or sim_cfg.get("time_base")
-            or scenario_cfg.get("time_base")
+            self.time_base or sim_cfg.get("time_base") or scenario_cfg.get("time_base")
         )
         if explicit_time_base is None:
             inherited = getattr(context, "time_base", None)
             if inherited not in (None, "", "second"):
                 explicit_time_base = inherited
         time_base = (
-            str(explicit_time_base or getattr(context, "time_base", "second") or "second")
+            str(
+                explicit_time_base
+                or getattr(context, "time_base", "second")
+                or "second"
+            )
             .strip()
             .lower()
         )
@@ -303,6 +332,13 @@ class StandardSimulationEngine(BaseSimulationEngine):
         if "step_size" in sim_cfg:
             context.step_size = float(sim_cfg["step_size"])
 
+        aux_files = list(
+            context.get_metadata("aux_files")
+            or context.config.get("paths", {}).get("aux_files")
+            or context.config.get("model", {}).get("aux_files")
+            or []
+        )
+
         if self.parallel is not None:
             use_concurrent = bool(self.parallel)
         else:
@@ -313,9 +349,18 @@ class StandardSimulationEngine(BaseSimulationEngine):
                 or (isinstance(task_cfg, dict) and task_cfg.get("parallel", False))
                 or OptimizationEngine.has_optimization(context.config)
             )
+        # Models with prerequisite aux_files or override_file compile cleanly via
+        # build_model_artifacts + subprocess runner (supports ordered loadFile + merged -overrideFile).
+        has_override_file = bool(sim_cfg.get("override_file"))
+        if (aux_files or has_override_file) and not use_concurrent:
+            use_concurrent = True
+            max_workers_override = 1
+        else:
+            max_workers_override = None
         maximize_workers = sim_cfg.get("maximize_workers", False)
         configured_workers = (
-            self.max_workers
+            max_workers_override
+            or self.max_workers
             or sim_cfg.get("max_workers")
             or (task_cfg.get("max_workers") if isinstance(task_cfg, dict) else None)
         )
@@ -342,6 +387,7 @@ class StandardSimulationEngine(BaseSimulationEngine):
                     context.package_path,
                     context.model_name,
                     context.temp_dir,
+                    aux_files=aux_files,
                 )
                 artifacts = {"exe": exe, "xml": xml, "om_bin": om_bin}
                 context.compiled_artifacts = artifacts

@@ -54,7 +54,7 @@
 在 TRICYS 中，三种模式在模型层面的改造逻辑完全不同：
 1. **模式 1 (`offline_cosim`)**：用户**无需且严禁**在 YAML 配置文件中指定 `substitute_model`。TRICYS 的两阶段机制由底层的 `interceptor.py`（`integrate_interceptor_model`）在内存和临时目录中自动为目标子组件生成 `_Interceptor` 包装模型，将 Handler 生成的 CSV 数据自动注入到内部 `CombiTimeTable` 中，用户只需声明 `target`, `instance`, `solver`, `handler_module`, `handler_function`, `params`。
 2. **模式 2 (`online_oms`)**：模型通常为 `.ssp` 系统包。TRICYS 依托 OMSimulator 在宏步长边界通过 FMI 总线进行在线变量双向同步，用户声明 `handler_module` 与 `handler_function`（指定继承自 `AbstractTrackProcessor` 的类名）。
-3. **模式 3 (`param_inject`)**：**全框架中唯一需要用户显式声明 `substitute_model` 和 `substitute_file` 的模式**！因为该模式需要将原微分方程组件替换为包含宏观质量守恒与水力学延迟 $\tau$ 的 0-D 动态代理组件（如 `Generic_ISS_Adapters.mo`），因此必须通过 [tricys.core.submodel_replacer](file:///d:/Administrator/Documents/Github/tricys/tricys/core/submodel_replacer.py) 执行**绝对零悬空的拓扑一致性强校验**（端口名、因果方向、向量维度、未连接端口默认零绑定方程）。对于全厂宏观同位素流（如 5 维/3 维原子流）与微观化工流（如 6 维分子流）之间的跨维度升降维，既可以在外部 Handler 求解程序中进行化学同位素平衡换算与映射，也可以通过 Modelica 专用适配器组件（如 `Generic_ISS_Adapters.ISS_I_Adapter`）在模型层完成拓扑升降维桥接。
+3. **模式 3 (`param_inject`)**：**全框架中唯一需要用户显式声明 `substitute_model` 和 `substitute_file` 的模式**！因为该模式需要将原微分方程组件替换为包含宏观质量守恒与水力学延迟 $\tau$ 的 0-D 动态代理组件（如 `Generic_ISS_Adapters.mo`），因此必须通过 `tricys/core/submodel_replacer.py` 执行**绝对零悬空的拓扑一致性强校验**（端口名、因果方向、向量维度、未连接端口默认零绑定方程）。对于全厂宏观同位素流（如 5 维/3 维原子流）与微观化工流（如 6 维分子流）之间的跨维度升降维，既可以在外部 Handler 求解程序中进行化学同位素平衡换算与映射，也可以通过 Modelica 专用适配器组件（如 `Generic_ISS_Adapters.ISS_I_Adapter`）在模型层完成拓扑升降维桥接。
 
 ---
 

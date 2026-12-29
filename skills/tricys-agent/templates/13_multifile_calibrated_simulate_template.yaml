@@ -1,0 +1,79 @@
+version: "2.0"
+
+# ==============================================================================
+# TRICYS V2.0 演示模板 13: 多文件模型 / 外置内核标定 / 混合单位审计通用模板 (SC-11)
+#
+# 模板定位:
+# - 面向任意第三方多文件 Modelica 工程（目录型 package.mo、主模型 + aux_files 外部库、
+#   以及可选的外部标定 override_file + SHA-256 完整性校验），提供 100% 占位符驱动的通用仿真骨架。
+# - 不绑定任何特定堆型或私有变量名；使用前必须先执行:
+#     tricys model inspect <mo_or_package.mo> <ModelName> [--aux-file <dep.mo> ...] --json
+#   并将全部 ${...} 占位符替换为实测变量名。
+#
+# 适用场景:
+# - 目录型 Modelica 包 (model.fileName 指向 package.mo) 或主模型依赖多个外部 .mo 库 (model.aux_files)
+# - 携带外部标定覆盖文件 (model.override_file) 且需防篡改校验 (model.override_sha256)
+# - 需要细步长瞬态解析或秒制时间轴下 g/h 速率量纲对齐、排除非氚/诊断态的质量守恒审计
+# ==============================================================================
+
+model:
+  fileName: "${MODEL_FILE_PATH}"                          # 主 .mo 文件或目录型 package.mo 路径
+  modelName: "${MODEL_NAME}"                              # 顶层模型全限定名 (支持 extends 派生类)
+  aux_files: []                                           # 可选：按加载顺序填写前置依赖 .mo 路径列表
+  # override_file: "${OVERRIDE_FILE_PATH}"                # 可选：外部标定参数覆盖文件 (.txt)
+  # override_sha256: "${OVERRIDE_SHA256}"                 # 可选：override_file 的 SHA-256 哈希锁
+
+scenario:
+  time_base: "second"                                     # 标准秒制模型 (时间轴 s，配置起止步长单位 h 自动 x3600)
+  startTime: 0.0                                          # 起始时间 (h)
+  stopTime: ${STOP_TIME}                                  # 终止时间 (h)，例: 2000.0 (长期) 或 10.0 (短期瞬态)
+  stepSize: ${STEP_SIZE}                                  # 步长 (h)，例: 0.5 (常规) 或 0.01 (细步长瞬态)
+  method: "dassl"
+  tolerance: 1.0e-6
+  variableFilter: "time|${STORAGE_NODE}|${OBSERVED_PATTERNS}"
+
+task:
+  type: "simulate"
+  parameters: {}                                          # 可选：按自省结果覆写参数；若同时配置 override_file，引擎会自动合并
+  metrics:
+    min_storage_inventory:
+      source: "${STORAGE_NODE}"                           # 由 inspect 实测替换，如 sds.I[1] / comp11_Storage.inventory
+      evaluate: "min_value"
+    startup_inventory:
+      source: "${STORAGE_NODE}"
+      evaluate: "startup_inventory"
+    self_sufficiency_time:
+      source: "${STORAGE_NODE}"
+      evaluate: "time_of_turning_point"
+      unit: "h"
+    final_inventory:
+      source: "${STORAGE_NODE}"
+      evaluate: "final_value"
+
+  # 可选：启用离线质量守恒审计（按模型实际状态分类与速率单位按需配置）
+  auditor:
+    enabled: false                                        # 开启审计时改为 true，并按 inspect 实测替换下方模式
+    warn_threshold_g: 0.5
+    kill_threshold_g: 50.0
+    time_unit: "s"                                        # Modelica 仿真时间轴单位 ("s" 或 "h")
+    rate_time_unit: "s"                                   # 若模型流率/衰变率单位为 g/h 而时间轴为 s，改为 "h"
+    patterns:
+      inventory:
+        - "${INVENTORY_PATTERN}"                          # 仅匹配 category == tritium_inventory 的主干存量
+      cumulative_sources:
+        - "${SOURCE_PATTERN}"                             # 或使用 sources 匹配瞬时产氚流率
+      cumulative_burn:
+        - "${BURN_PATTERN}"                               # 或使用 burn 匹配瞬时燃耗流率
+      decay:
+        - "${DECAY_PATTERN}"                              # 匹配主干衰变速率
+      leak:
+        - "${LEAK_PATTERN}"                               # 或使用 cumulative_leak 匹配累计释放
+    exclude_patterns: []                                  # 可选：按 inspect 输出剔除非氚/并行诊断态变量模式
+
+visualizer:
+  enabled: true
+  launch_on_finish: false
+  report:
+    enabled: true
+    title: "TRICYS 多文件标定模型闭环仿真与守恒分析报告"
+    formats: ["markdown", "docx", "pdf"]

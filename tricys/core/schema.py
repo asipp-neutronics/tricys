@@ -49,6 +49,18 @@ class ModelConfig(BaseDTO):
     modelName: str = Field(
         description="Full Modelica class name, e.g. example_model.Cycle"
     )
+    aux_files: List[str] = Field(
+        default_factory=list,
+        description="Ordered prerequisite/auxiliary Modelica .mo files to load before fileName (e.g. external vendor kernels)",
+    )
+    override_file: Optional[str] = Field(
+        default=None,
+        description="Optional parameter override file (.txt) applied via OpenModelica -overrideFile",
+    )
+    override_sha256: Optional[str] = Field(
+        default=None,
+        description="Optional expected SHA-256 hex digest to verify override_file integrity before execution",
+    )
     loadModel: List[LibraryDep] = Field(
         default_factory=list, description="Modelica library dependencies to load"
     )
@@ -167,6 +179,10 @@ class TargetMetricConfig(BaseDTO):
     direction: Optional[str] = Field(
         default="min_to_max",
         description="Direction of slope reversal: min_to_max or max_to_min",
+    )
+    comparator: Optional[str] = Field(
+        default=None,
+        description="Comparison operator for target threshold (e.g. '>=', '<=', '>', '<')",
     )
     operator: Optional[str] = Field(default=None, description="Alias for evaluate")
     target_value: Optional[Union[float, List[float]]] = Field(
@@ -326,6 +342,18 @@ class SafetyAuditorConfig(BaseDTO):
     patterns: Dict[str, List[str]] = Field(
         default_factory=dict, description="Pattern definitions for mass balance audit"
     )
+    exclude_patterns: List[str] = Field(
+        default_factory=list,
+        description="Glob patterns excluded from matched inventory/rate columns (e.g. *.inv_D, *.non_tritium_*, *.diag_*)",
+    )
+    time_unit: Literal["s", "h"] = Field(
+        default="s",
+        description="Unit of the simulation result time column ('s' or 'h')",
+    )
+    rate_time_unit: Literal["s", "h"] = Field(
+        default="s",
+        description="Denominator time unit of rate columns ('s' for g/s, 'h' for g/h)",
+    )
     subsystems: List[str] = Field(
         default_factory=list, description="Subsystems to include in audit"
     )
@@ -479,6 +507,10 @@ class OptimizeTaskConfig(BaseDTO):
     )
     outer: Optional[OuterBisectionConfig] = None
     inner: Optional[InnerBisectionConfig] = None
+    optimization: Optional[NestedBisectionConfig] = Field(
+        default=None,
+        description="Optional nested optimization block wrapping track/outer/inner configuration",
+    )
     parallel: bool = Field(default=False, description="Enable parallel execution")
     parameters: Dict[str, Any] = Field(
         default_factory=dict, description="Base parameters for simulation point"

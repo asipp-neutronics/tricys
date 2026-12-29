@@ -18,7 +18,7 @@ def test_physics_semantic_resolver_default_and_custom() -> None:
     df = pd.DataFrame(
         {
             "time": [0.0, 10.0, 20.0],
-            "Cycle_3LC.sds.inventory": [6000.0, 5800.0, 5950.0],
+            "Plant.sds.inventory": [6000.0, 5800.0, 5950.0],
             "blanket.I[1]": [100.0, 110.0, 120.0],
             "coolant_pipe.inventory": [50.0, 52.0, 54.0],
             "plasma.fb": [0.03, 0.03, 0.03],
@@ -29,7 +29,7 @@ def test_physics_semantic_resolver_default_and_custom() -> None:
     resolver = PhysicsSemanticResolver(
         custom_mapping={
             "valve_leak": ["my_special_valve_leak"],
-            "sds_inventory": ["Cycle_3LC.sds.inventory"],
+            "sds_inventory": ["Plant.sds.inventory"],
         }
     )
 
@@ -119,7 +119,7 @@ def test_mock_testing_sandbox_fast_feedback() -> None:
 
     assert len(mock_ctx.results) == 2
     assert mock_ctx.results[0].dataframe is not None
-    assert "Cycle_3LC.sds.inventory" in mock_ctx.results[0].dataframe.columns
+    assert "Plant.sds.inventory" in mock_ctx.results[0].dataframe.columns
 
     # Test physics variable resolution on mock context
     sds_ts = mock_ctx.resolve_physics_variable(

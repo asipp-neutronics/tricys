@@ -380,6 +380,41 @@ def basic_prepare_config(
                     os.path.join(original_config_dir, model_cfg["fileName"])
                 )
 
+        resolved_model_aux: list[str] = []
+        for af in model_cfg.get("aux_files") or []:
+            af_path = (
+                af
+                if os.path.isabs(af)
+                else os.path.abspath(os.path.join(original_config_dir, af))
+            )
+            resolved_model_aux.append(af_path)
+        if resolved_model_aux:
+            model_cfg["aux_files"] = resolved_model_aux
+
+        model_override_file = model_cfg.get("override_file")
+        if model_override_file:
+            if not os.path.isabs(model_override_file):
+                model_override_file = os.path.abspath(
+                    os.path.join(original_config_dir, model_override_file)
+                )
+            model_cfg["override_file"] = model_override_file
+            expected_sha = model_cfg.get("override_sha256")
+            if expected_sha:
+                import hashlib
+
+                if not os.path.exists(model_override_file):
+                    raise FileNotFoundError(
+                        f"model.override_file not found: {model_override_file}"
+                    )
+                actual_sha = hashlib.sha256(
+                    open(model_override_file, "rb").read()
+                ).hexdigest()
+                if actual_sha.lower() != str(expected_sha).strip().lower():
+                    raise ValueError(
+                        f"model.override_sha256 mismatch for {model_override_file}: "
+                        f"expected {expected_sha}, got {actual_sha}"
+                    )
+
         pulse_cfg = config.get("scenario", {}).get("pulse", {})
         foc_target = (
             pulse_cfg.get("foc_file") or pulse_cfg.get("foc_path")
@@ -405,6 +440,8 @@ def basic_prepare_config(
         if "paths" not in config:
             config["paths"] = {}
         config["paths"]["package_path"] = model_cfg.get("fileName", "")
+        if resolved_model_aux:
+            config["paths"]["aux_files"] = resolved_model_aux
         config["paths"]["log_dir"] = os.path.join(run_workspace, log_dir_name)
         config["paths"]["temp_dir"] = os.path.join(run_workspace, temp_dir_name)
         config["paths"]["results_dir"] = os.path.join(run_workspace, results_dir_name)
@@ -416,6 +453,8 @@ def basic_prepare_config(
         config["simulation"]["cflags"] = model_cfg.get("cflags", "")
         config["simulation"]["loadModel"] = model_cfg.get("loadModel", [])
         config["simulation"]["target"] = model_cfg.get("target") or "gcc"
+        if model_override_file:
+            config["simulation"]["override_file"] = model_override_file
 
         stop_time = float(scenario_cfg.get("stopTime", 1000.0))
         num_intervals = scenario_cfg.get("numberOfIntervals")

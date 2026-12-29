@@ -4,7 +4,7 @@ TRICYS V2.0 原生内置面向 AI Coding Agent 的标准技能包 **`skills/tric
 
 ```mermaid
 flowchart LR
-    Prompt["自然语言科研需求"] --> Skill["tricys-agent Skill<br>(八大防幻觉纪律 + 5 份手册 + 12 份模板)"]
+    Prompt["自然语言科研需求"] --> Skill["tricys-agent Skill<br>(八大防幻觉纪律 + 6 份手册 + 13 份模板)"]
     Skill --> Rev["1-3. Review / Remediate / Introspect<br>tricys model review & inspect --json"]
     Rev --> Syn["4. Synthesize & Validate<br>Schema 2.0 YAML + AST 沙箱插件"]
     Syn --> Run["5. Execute<br>tricys run --diagnose"]
@@ -22,19 +22,20 @@ flowchart LR
 | 通用 LLM 裸写常见失误 | `tricys-agent` Skill 治理机制 |
 | :--- | :--- |
 | **捏造不存在的 Modelica 变量名**（如把 `sds.I[1]` 写成 `sds.inventory`） | **无自省不配置**：强制先执行 `tricys model inspect --json`，100% 使用实测符号 |
-| **混淆小时/秒时基或破坏质量守恒** | **先审查后仿真**：强制执行 `tricys model review --json` + Abdou 1986 MRT 物理修补 |
+| **混淆小时/秒时基或破坏质量守恒** | **先审查后仿真**：强制执行 `tricys model review [--omc-check] --json`（支持三轨 SI 时基、目录型 `package.mo` 与实编译门禁）+ Abdou 1986 MRT 物理修补 |
+| **越界强改非适用模型或改坏原有物理基线** | **三级边界契约 + 改模六步安全协议**：显式区分 Tier 1/2/3 模型边界，修改 `.mo` 须过基线锁存、实编译门禁、守恒回归与开关消融 |
 | **混用三大协同仿真 `substitute_model` 规则** | **协同红线契约**：强制区分 `offline_table` / `online_step`（禁填）与 `parameter_injection`（必填） |
 | **仿真发散或插件违规后直接放弃或静默忽略** | **闭环自愈 + AST 沙箱**：强制挂载 `--diagnose` 解析 `diagnostics.json` 自动修补，插件走 `plugin test --json` 毫秒自检 |
 
 ---
 
-## 技能包目录速览（共 18 个核心文件）
+## 技能包目录速览（共 20 个核心文件）
 
 ```text
 skills/tricys-agent/
-├── SKILL.md                  # 主规约：八大最高纪律、七步闭环、插件与协同红线
-├── references/               # 5 份领域与工程参考手册（物理规则/MRT/协同/容器/插件）
-└── templates/                # 12 份标准 Schema 2.0 YAML 原型模板（01–12 全任务覆盖）
+├── SKILL.md                  # 主规约：三级边界、八大纪律、七步闭环与改模六步协议
+├── references/               # 6 份领域与工程参考手册（物理规则/MRT/多堆型通用适配/协同/容器/插件）
+└── templates/                # 13 份通用 Schema 2.0 YAML 原型模板（全占位符驱动，覆盖 01–13 通用场景）
 ```
 
 ---
@@ -63,7 +64,7 @@ skills/tricys-agent/
 
     ---
 
-    5 份内置物理/工程参考文档与 12 份 YAML 原型模板的索引清单及按需调用对照表。
+    6 份内置物理/工程参考文档与 13 份通用 YAML 原型模板的索引清单及按需调用对照表。
 
     [:octicons-arrow-right-24: 阅读手册](assets_and_templates.md)
 

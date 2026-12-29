@@ -83,3 +83,19 @@ Required_TBR,Required Tritium Breeding Ratio,所需氚增殖比,TBR_req / Critic
 Doubling_Time,Doubling Time,(库存)倍增时间,t_d / Inventory Doubling Time,一个反应堆产生足够启动另一个新反应堆所需氚库存的时间，是评估聚变能部署速度的指标。
 Self_Sufficiency_Time,Self Sufficiency Time,(氚)自持时间,Breakeven Time / Turnaround Time,氚库存由下降趋势转变为上升趋势时即拐点的时间
 ..._for_Required_TBR,... for Required Tritium Breeding Ratio,满足所需TBR所达到的...,-,在约束条件下（比如倍增时间）满足所需TBR时的实际条件（倍增时间）
+
+Scalar_Benchmark_Models (公开标量基准模型 DEMO / CFEDR / ARC),,,,
+sds.inventory,SDS Tritium Inventory (Scalar),储存与输配系统氚存量（标量）,SDS Inventory / sds_inventory,标量 0D 燃料循环模型中央储存与输配系统实时氚存量 (g)。
+comp11_Storage.inventory,DEMO Storage Inventory (Scalar),DEMO 储罐氚存量（标量）,DEMO Storage / sds_inventory,Abdou (2021) DEMO 12 组件基准模型储罐实时氚存量 (g)。
+comp10_Storage.inventory,ARC Storage Inventory (Scalar),ARC 储罐氚存量（标量）,ARC Storage / sds_inventory,Meschini (2023) ARC 11 隔室液态 FLiBe 基准模型储罐实时氚存量 (g)。
+comp1_BZ.inventory,Blanket BZ Inventory (Scalar),增殖区包层氚存量（标量）,BZ Inventory / blanket_inventory,DEMO / ARC 标量基准模型增殖区包层实时氚存量 (g)。
+comp11_TSM.inventory,Tritium Separation Membrane Inventory,氚分离膜存量（TSM）,TSM Permeator Inventory,ARC 液态 FLiBe 模型第 11 隔室真空渗透膜实时氚存量 (g)。
+Lambda,Candidate Tritium Breeding Ratio,候选氚增殖比,TBR / Effective TBR,DEMO / CFEDR 基准模型顶层候选氚增殖比参数入口。
+I_S_0,Initial Startup Storage Inventory,初始启动储罐装料量,Startup Inventory / SDS_init,全厂冷启动初始储罐氚装填量 (g)。
+f_DIR,Direct Internal Recycling Fraction,直通内循环份额,DIR Ratio,跳过同位素分离直接返回储罐的排灰气旁路份额。
+plant_mass_residual,Plant-Wide Mass Conservation Residual,全厂闭环质量守恒残差,Mass Balance Residual,顶层实时核验的全厂总氚存量与源汇积分闭合残差 (g)。
+ps.inventory,Pumping System Tritium Inventory (Scalar),真空抽气系统氚存量（标量）,PS Inventory / pump_inventory,标量模型真空抽气系统纯氚存量 (g)。
+tep.inventory,TEP Tritium Inventory (Scalar),托卡马克排气处理系统氚存量（标量）,TEP Inventory,标量模型排气净化系统纯氚存量 (g)。
+i_iss.inventory,Inner ISS Tritium Inventory (Scalar),内部同位素分离氚存量（标量）,I_ISS Inventory,内部同位素分离系统氚当量存量 (g)。
+o_iss.inventory,Outer ISS Tritium Inventory (Scalar),外部同位素分离氚存量（标量）,O_ISS Inventory,外部同位素分离系统氚当量存量 (g)。
+wds.inventory,WDS Tritium Inventory (Scalar),水除氚系统氚存量（标量）,WDS Inventory,标量模型水除氚系统实时氚存量 (g)。

@@ -19,6 +19,7 @@ model:
   modelName: "${MODEL_NAME}"                             # 例如: "example_model.Cycle"
 
 scenario:
+  time_base: "second"
   startTime: 0.0
   stopTime: ${STOP_TIME}
   stepSize: ${STEP_SIZE}
@@ -47,7 +48,4 @@ task:
 visualizer:
   enabled: true
   launch_on_finish: false
-  report:
-    enabled: true
-    title: "TRICYS 聚变堆多物理场协同仿真评估报告 (离线查表模式)"
-    formats: ["markdown", "docx", "pdf"]
+  # 注: cosim 任务当前不适用内置 report 模板（AnalysisReportPlugin 会自动跳过），结果通过 HDF5 看板与自定义后处理检视

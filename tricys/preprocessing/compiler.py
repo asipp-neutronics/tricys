@@ -92,12 +92,28 @@ def build_model_artifacts(
 
         # Load additional model libraries if specified
         load_models = []
+        aux_files = list(kwargs.get("aux_files") or [])
         if cfg:
             load_models = cfg.get("model", {}).get("loadModel") or cfg.get(
                 "simulation", {}
             ).get("loadModel", [])
+            if not aux_files:
+                aux_files = list(
+                    cfg.get("paths", {}).get("aux_files")
+                    or cfg.get("model", {}).get("aux_files")
+                    or []
+                )
         for lib in load_models:
-            omc.sendExpression(f"loadModel({lib})")
+            lib_name = lib.get("name") if isinstance(lib, dict) else str(lib)
+            omc.sendExpression(f"loadModel({lib_name})")
+
+        # Load ordered auxiliary/prerequisite .mo files before the main package
+        for aux_mo in aux_files:
+            aux_abs = os.path.abspath(str(aux_mo))
+            if not load_modelica_package(omc, Path(aux_abs).as_posix()):
+                raise RuntimeError(
+                    f"Failed to load auxiliary Modelica file at: {aux_abs}"
+                )
 
         # Set C compiler flags if specified
         cflags = ""

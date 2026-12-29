@@ -17,10 +17,10 @@ def test_pure_explicit_pipeline_builder() -> None:
                 {
                     "name": "setup",
                     "params": {
-                        "package_path": "skills/tricys-agent/CFEDR_2870_3lc_ssp.mo",
-                        "model_name": "CFEDR_3LC.Cycle_3LC",
+                        "package_path": "example_model.mo",
+                        "model_name": "example_model.Cycle",
                         "task_type": "simulate",
-                        "parameters": {"Cycle_3LC.sds.V": 1.5},
+                        "parameters": {"sds.V": 1.5},
                     },
                 }
             ],
@@ -59,9 +59,9 @@ def test_pure_explicit_pipeline_builder() -> None:
     # Verify Preprocessor
     setup_p = pipeline.preprocessors[0]
     assert isinstance(setup_p, SimulationSetupPlugin)
-    assert setup_p.package_path == "skills/tricys-agent/CFEDR_2870_3lc_ssp.mo"
-    assert setup_p.model_name == "CFEDR_3LC.Cycle_3LC"
-    assert setup_p.parameters == {"Cycle_3LC.sds.V": 1.5}
+    assert setup_p.package_path == "example_model.mo"
+    assert setup_p.model_name == "example_model.Cycle"
+    assert setup_p.parameters == {"sds.V": 1.5}
     assert setup_p.task_type == "simulate"
 
     # Verify Engine
@@ -101,8 +101,8 @@ def test_compile_v2_to_explicit_pipeline_lossless(tmp_path) -> None:
     v2_config = {
         "version": "2.0",
         "model": {
-            "fileName": "skills/tricys-agent/CFEDR_2870_3lc_ssp.mo",
-            "modelName": "CFEDR_3LC.Cycle_3LC",
+            "fileName": "example_model.mo",
+            "modelName": "example_model.Cycle",
             "cflags": "-O3",
             "target": "gcc",
         },
@@ -119,8 +119,8 @@ def test_compile_v2_to_explicit_pipeline_lossless(tmp_path) -> None:
             "parallel": True,
             "max_workers": 4,
             "parameters": [
-                {"Cycle_3LC.sds.V": 1.2},
-                {"Cycle_3LC.sds.V": 1.5},
+                {"sds.V": 1.2},
+                {"sds.V": 1.5},
             ],
             "metrics": {"Storage_Min": {"source": "sds.inventory", "evaluate": "min"}},
         },
@@ -153,9 +153,7 @@ def test_compile_v2_to_explicit_pipeline_lossless(tmp_path) -> None:
     pre = p_dict["preprocessing"]
     assert len(pre) == 2
     assert pre[0]["name"] == "setup"
-    assert (
-        pre[0]["params"]["package_path"] == "skills/tricys-agent/CFEDR_2870_3lc_ssp.mo"
-    )
+    assert pre[0]["params"]["package_path"] == "example_model.mo"
     assert pre[0]["params"]["task_type"] == "sweep"
     assert len(pre[0]["params"]["parameters"]) == 2
 

@@ -68,7 +68,7 @@ def create_mock_context(
         df = pd.DataFrame(
             {
                 "time": t_vals,
-                "Cycle_3LC.sds.inventory": sds_inv,
+                "Plant.sds.inventory": sds_inv,
                 "sds.inventory": sds_inv,
                 "blanket.inventory": 150.0 + 10.0 * np.sin(t_vals / 50.0),
                 "coolant_pipe.inventory": 80.0 + 5.0 * np.cos(t_vals / 50.0),

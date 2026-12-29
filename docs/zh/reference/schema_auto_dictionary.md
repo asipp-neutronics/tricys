@@ -101,6 +101,9 @@
 | :--- | :--- | :---: | :--- | :--- |
 | `fileName` | `string` | Yes | — | Path to Modelica model source file (.mo or package.mo) |
 | `modelName` | `string` | Yes | — | Full Modelica class name, e.g. example_model.Cycle |
+| `aux_files` | `array` | No | — | Ordered prerequisite/auxiliary Modelica .mo files to load before fileName (e.g. external vendor kernels) |
+| `override_file` | `string \| null` | No | `None` | Optional parameter override file (.txt) applied via OpenModelica -overrideFile |
+| `override_sha256` | `string \| null` | No | `None` | Optional expected SHA-256 hex digest to verify override_file integrity before execution |
 | `loadModel` | `array` | No | — | Modelica library dependencies to load |
 | `cflags` | `string` | No | `''` | C compiler optimization flags, e.g. -O3 |
 | `target` | `string` | No | `'gcc'` | Target compiler toolchain (gcc, msvc) |
@@ -125,6 +128,7 @@
 | `track1` | `Track1BasisConfig \| null` | No | — | Track 1 dual-basis configuration |
 | `outer` | `OuterBisectionConfig \| null` | No | `None` |  |
 | `inner` | `InnerBisectionConfig \| null` | No | `None` |  |
+| `optimization` | `NestedBisectionConfig \| null` | No | `None` | Optional nested optimization block wrapping track/outer/inner configuration |
 | `parallel` | `boolean` | No | `False` | Enable parallel execution |
 | `parameters` | `object` | No | — | Base parameters for simulation point |
 | `metrics` | `object` | No | — | Additional feature extraction metrics |
@@ -204,6 +208,9 @@
 | `kill_threshold_g` | `number` | No | `50.0` | Kill threshold for mass balance error in grams |
 | `tolerance` | `number` | No | `0.0001` | Relative tolerance for mass conservation |
 | `patterns` | `object` | No | — | Pattern definitions for mass balance audit |
+| `exclude_patterns` | `array` | No | — | Glob patterns excluded from matched inventory/rate columns (e.g. *.inv_D, *.non_tritium_*, *.diag_*) |
+| `time_unit` | `string` | No | `'s'` | Unit of the simulation result time column ('s' or 'h') |
+| `rate_time_unit` | `string` | No | `'s'` | Denominator time unit of rate columns ('s' for g/s, 'h' for g/h) |
 | `subsystems` | `array` | No | — | Subsystems to include in audit |
 
 ## `ScenarioConfig`
@@ -289,6 +296,7 @@
 | `threshold_source` | `string \| null` | No | `None` | Modelica variable column name providing dynamic/model-computed threshold (e.g. comp11_Storage.I_reserve_req or I_reserve_req) |
 | `reserve_source` | `string \| null` | No | `None` | Alias for threshold_source specifically for reserve inventory requirement |
 | `direction` | `string \| null` | No | `'min_to_max'` | Direction of slope reversal: min_to_max or max_to_min |
+| `comparator` | `string \| null` | No | `None` | Comparison operator for target threshold (e.g. '>=', '<=', '>', '<') |
 | `operator` | `string \| null` | No | `None` | Alias for evaluate |
 | `target_value` | `number \| array \| null` | No | `None` | Alias for threshold |
 | `max_value` | `number \| array \| null` | No | `None` | Alias for threshold |

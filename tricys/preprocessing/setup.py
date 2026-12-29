@@ -112,6 +112,31 @@ class SimulationSetupPlugin(PreprocessPlugin):
         context.package_path = os.path.abspath(isolated_package_path)
         context.set_metadata("isolated_workspace", workspace)
 
+        # Isolate ordered auxiliary/prerequisite Modelica files if declared
+        raw_aux = (
+            context.config.get("paths", {}).get("aux_files")
+            or context.config.get("model", {}).get("aux_files")
+            or []
+        )
+        if raw_aux:
+            isolated_aux: List[str] = []
+            for af in raw_aux:
+                src_af = str(af)
+                if not os.path.isabs(src_af) and context.base_dir:
+                    src_af = os.path.abspath(os.path.join(context.base_dir, src_af))
+                if not os.path.exists(src_af):
+                    raise FileNotFoundError(
+                        f"Auxiliary Modelica file not found: {src_af}"
+                    )
+                dst_af = os.path.join(workspace, os.path.basename(src_af))
+                shutil.copy(src_af, dst_af)
+                isolated_aux.append(os.path.abspath(dst_af))
+            context.set_metadata("aux_files", isolated_aux)
+            context.config.setdefault("paths", {})["aux_files"] = isolated_aux
+            logger.info(
+                f"Isolated {len(isolated_aux)} auxiliary Modelica file(s) into workspace"
+            )
+
     def _expand_simulation_jobs(self, context: PipelineContext) -> None:
         if context.jobs:
             logger.debug("Simulation jobs already generated in context, skipping")

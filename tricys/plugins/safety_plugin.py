@@ -14,6 +14,10 @@ from tricys.workflow.registry import register_postprocess_plugin
 logger = logging.getLogger(__name__)
 
 
+class MassBalanceViolationError(RuntimeError):
+    """Raised when offline mass balance residual exceeds kill_threshold_g."""
+
+
 @register_postprocess_plugin("safety")
 @register_postprocess_plugin("safety_auditor")
 @register_postprocess_plugin("audit")
@@ -156,6 +160,18 @@ class SafetyAuditorPlugin(PostprocessPlugin):
                     context.results_store_path, auditor_cfg
                 )
 
+            if audit_result.get("status") == "success":
+                err_val = float(audit_result.get("mass_balance_error", 0.0))
+                abs_err = abs(err_val)
+                warn_thr = float(audit_result.get("warn_threshold_g", 0.5))
+                kill_thr = float(audit_result.get("kill_threshold_g", 50.0))
+                if kill_thr > 0 and abs_err > kill_thr:
+                    audit_result["threshold_status"] = "kill"
+                elif warn_thr > 0 and abs_err > warn_thr:
+                    audit_result["threshold_status"] = "warn"
+                else:
+                    audit_result["threshold_status"] = "ok"
+
             os.makedirs(context.results_dir, exist_ok=True)
             report_path = os.path.join(context.results_dir, "auditor_report.json")
             with open(report_path, "w", encoding="utf-8") as f:
@@ -164,12 +180,30 @@ class SafetyAuditorPlugin(PostprocessPlugin):
             context.set_metadata("auditor_report", audit_result)
 
             if audit_result.get("status") == "success":
-                err_val = audit_result.get("mass_balance_error", 0.0)
-                logger.info(
-                    f"Mass balance audit completed. Error: {err_val:.6e} g (Report: {report_path})"
-                )
+                err_val = float(audit_result.get("mass_balance_error", 0.0))
+                abs_err = abs(err_val)
+                warn_thr = float(audit_result.get("warn_threshold_g", 0.5))
+                kill_thr = float(audit_result.get("kill_threshold_g", 50.0))
+                if audit_result.get("threshold_status") == "kill":
+                    msg = (
+                        f"Mass balance conservation violation: |Delta M| = {abs_err:.6e} g "
+                        f"exceeds kill_threshold_g = {kill_thr:.6g} g (Report: {report_path})"
+                    )
+                    logger.error(msg)
+                    raise MassBalanceViolationError(msg)
+                if audit_result.get("threshold_status") == "warn":
+                    logger.warning(
+                        f"Mass balance warning: |Delta M| = {abs_err:.6e} g exceeds "
+                        f"warn_threshold_g = {warn_thr:.6g} g (Report: {report_path})"
+                    )
+                else:
+                    logger.info(
+                        f"Mass balance audit completed. Error: {err_val:.6e} g (Report: {report_path})"
+                    )
             else:
                 logger.warning(f"Auditor returned error: {audit_result.get('error')}")
+        except MassBalanceViolationError:
+            raise
         except Exception as exc:
             logger.error(f"Failed to run offline auditor: {exc}", exc_info=True)
 
