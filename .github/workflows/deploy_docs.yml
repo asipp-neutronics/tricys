@@ -25,13 +25,14 @@ jobs:
           
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
+          python -m venv "${RUNNER_TEMP}/venv_docs"
+          "${RUNNER_TEMP}/venv_docs/bin/python" -m pip install --upgrade pip
           # pymdown-extensions is pinned on purpose: 13.x changed
           # `pymdownx.highlight.Highlight.__init__` to require a positional `md`
           # argument, which mkdocstrings 0.30.1 does not pass, and the deploy died
           # with `TypeError: Highlight.__init__() missing 1 required positional
           # argument: 'md'`. 10.16.1 is the newest release with the old signature.
-          pip install pydantic pyyaml pytest \
+          "${RUNNER_TEMP}/venv_docs/bin/python" -m pip install pydantic pyyaml pytest \
                       mkdocs==1.6.1 \
                       mkdocs-material==9.7.0 \
                       mkdocs-static-i18n==1.3.0 \
@@ -40,7 +41,7 @@ jobs:
                       pymdown-extensions==10.16.1
 
       - name: Verify Zero-Drift Schema Docs
-        run: python tools/generate_docs_artifacts.py --check
+        run: "${RUNNER_TEMP}/venv_docs/bin/python" tools/generate_docs_artifacts.py --check
 
       - name: Deploy
-        run: mkdocs gh-deploy --force --clean --strict
+        run: "${RUNNER_TEMP}/venv_docs/bin/python" -m mkdocs gh-deploy --force --clean --strict
