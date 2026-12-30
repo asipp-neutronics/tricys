@@ -109,8 +109,11 @@ Auto-extracted directly from `TricysV2Config.model_json_schema()` (`tricys/core/
 
 | Field | Type | Required | Default | Description |
 | :--- | :--- | :---: | :--- | :--- |
-| `track` | `string` | No | `'auto'` | Solving track: 'auto' (auto detect), 'track1_basis' (dual-basis closed-form), 'track2_bisection' (nested bisection) |
+| `track` | `string` | No | `'auto'` | Solving track: 'auto' (auto detect), 'track1_basis'/'track1' (dual-basis closed-form), 'track2_bisection'/'track2' (nested bisection) |
 | `algorithm` | `string \| null` | No | `'nested_bisection'` | Optimization algorithm identifier |
+| `hot_start` | `boolean` | No | `True` | Enable directional narrow-band inner hot-start across outer iterations |
+| `safeguarded_secant` | `boolean` | No | `True` | Enable interior-safeguarded secant acceleration with midpoint fallback |
+| `verify_replay` | `boolean \| null` | No | `None` | Run independent tight-tolerance DASSL verification replay after Track 2 solution |
 | `track1` | `Track1BasisConfig \| null` | No | — | Track 1 dual-basis configuration |
 | `outer` | `OuterBisectionConfig \| null` | No | `None` | Outer loop configuration (mandatory for Track 2) |
 | `inner` | `InnerBisectionConfig \| null` | No | `None` | Inner loop configuration (mandatory for Track 2) |
@@ -122,6 +125,9 @@ Auto-extracted directly from `TricysV2Config.model_json_schema()` (`tricys/core/
 | `type` | `string` | No | `'optimize'` |  |
 | `track` | `string` | No | `'auto'` | Solving track selector |
 | `algorithm` | `string \| null` | No | `'nested_bisection'` | Optimization algorithm identifier |
+| `hot_start` | `boolean` | No | `True` | Enable directional narrow-band inner hot-start across outer iterations |
+| `safeguarded_secant` | `boolean` | No | `True` | Enable interior-safeguarded secant acceleration with midpoint fallback |
+| `verify_replay` | `boolean \| null` | No | `None` | Run independent tight-tolerance DASSL verification replay |
 | `track1` | `Track1BasisConfig \| null` | No | — | Track 1 dual-basis configuration |
 | `outer` | `OuterBisectionConfig \| null` | No | `None` |  |
 | `inner` | `InnerBisectionConfig \| null` | No | `None` |  |
@@ -206,8 +212,8 @@ Auto-extracted directly from `TricysV2Config.model_json_schema()` (`tricys/core/
 | `tolerance` | `number` | No | `0.0001` | Relative tolerance for mass conservation |
 | `patterns` | `object` | No | — | Pattern definitions for mass balance audit |
 | `exclude_patterns` | `array` | No | — | Glob patterns excluded from matched inventory/rate columns (e.g. *.inv_D, *.non_tritium_*, *.diag_*) |
-| `time_unit` | `string` | No | `'s'` | Unit of the simulation result time column ('s' or 'h') |
-| `rate_time_unit` | `string` | No | `'s'` | Denominator time unit of rate columns ('s' for g/s, 'h' for g/h) |
+| `time_unit` | `string \| null` | No | `None` | Unit of the simulation result time column ('s' or 'h'); defaults to scenario.time_base when omitted |
+| `rate_time_unit` | `string \| null` | No | `None` | Denominator time unit of rate columns ('s' for g/s, 'h' for g/h); defaults to scenario.time_base when omitted |
 | `subsystems` | `array` | No | — | Subsystems to include in audit |
 
 ## `ScenarioConfig`
@@ -231,8 +237,9 @@ Auto-extracted directly from `TricysV2Config.model_json_schema()` (`tricys/core/
 | Field | Type | Required | Default | Description |
 | :--- | :--- | :---: | :--- | :--- |
 | `type` | `string` | No | `'sensitivity'` |  |
-| `method` | `string` | No | `'sobol'` | Sampling algorithm: sobol, latin, or morris |
+| `method` | `string` | No | `'sobol'` | Sampling algorithm: sobol, latin, morris, or fast |
 | `samples` | `integer` | No | `128` | Base sample count N |
+| `calc_second_order` | `boolean` | No | `False` | Compute second-order Sobol interaction indices S2 (uses N*(2D+2) samples when True) |
 | `seed` | `integer \| null` | No | `None` | Random number generator seed |
 | `parallel` | `boolean` | No | `False` | Enable parallel batch execution |
 | `max_workers` | `integer \| null` | No | `None` | Max parallel worker processes (default: auto) |
@@ -262,6 +269,7 @@ Auto-extracted directly from `TricysV2Config.model_json_schema()` (`tricys/core/
 | `handler_module` | `string \| null` | No | `None` | Python module path for subsystem handler |
 | `handler_function` | `string \| null` | No | `None` | Python function/class name in handler module |
 | `handler_script_path` | `string \| null` | No | `None` | External script path for subsystem handler |
+| `time_scale_coordination` | `object \| null` | No | `None` | Online multi-rate time-scale coordination settings |
 | `local_mass_control` | `object \| null` | No | `None` | Online local mass conservation controls |
 | `shadow_fmu_fallback` | `object \| null` | No | `None` | Online shadow FMU fallback settings |
 | `substitute_model` | `string \| null` | No | `None` | Replacement Modelica model name, e.g. Generic_ISS_Adapters.ISS_I_Adapter |
@@ -313,6 +321,9 @@ Auto-extracted directly from `TricysV2Config.model_json_schema()` (`tricys/core/
 | `interpolation_method` | `string` | No | `'pchip'` | Interpolation method for basis functions at doubling time: 'pchip' (shape-preserving cubic), 'cubic', or 'linear' |
 | `subgrid_nadir_refinement` | `boolean` | No | `True` | Enable continuous quadratic vertex refinement for lowest storage nadir |
 | `relative_tolerance` | `number` | No | `1e-05` | Relative convergence tolerance for algebraic bisection mode |
+| `verify_replay` | `boolean \| null` | No | `None` | Run independent tight-tolerance DASSL verification replay after Track 1 solution |
+| `raise_on_nonlinearity` | `boolean` | No | `False` | Raise NonlinearityDetectedError if replay residual exceeds guard tolerance |
+| `lambda_eff` | `number \| null` | No | `None` | Optional explicit effective SDS decay/loss rate (h^-1) override |
 
 ## `VisualizerConfig`
 

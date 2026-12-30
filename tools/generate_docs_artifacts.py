@@ -189,7 +189,7 @@ def run_docs_audit(docs_root: pathlib.Path, site_root: pathlib.Path | None = Non
         errors.append("Duplicate binary assets found under docs/zh/assets/ (rely on fallback_to_default)")
 
     path_pat = re.compile(
-        r"`((?:tricys|test|skills|docker|tools|\.github|pyproject\.toml|docker-compose\.yml)/?[A-Za-z0-9_.\-/]*)`"
+        r"`((?:tricys|test|skills|docker|tools|\.github)(?:/[A-Za-z0-9_.\-/]*)?|(?:pyproject\.toml|docker-compose\.yml))`"
     )
     for md in sorted(docs_root.rglob("*.md")):
         text = md.read_text(encoding="utf-8")
