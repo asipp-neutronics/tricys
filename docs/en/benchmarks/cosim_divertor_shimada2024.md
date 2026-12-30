@@ -46,10 +46,10 @@ Controlled 3-way fidelity study on the identical 14-subsystem Modelica/OMSimulat
 
 | Metric (at 48 h) | Case A: 0D Lumped | Case B: Isothermal 1D FESTIM | Case C: Shimada-2024 3-Layer Thermal-Tritium FEM | Engineering Significance |
 | :--- | ---: | ---: | ---: | :--- |
-| **Total Wall Time [s]** | `49.69` | `59.25` | **`58.17`** | Minute-scale lockstep even with 3-layer thermal-trapping FEM |
+| **Total Wall Time [s]** | `53.02` | `66.41` | **`62.26`** | Minute-scale lockstep even with 3-layer thermal-trapping FEM (monolithic 0D `8.25 s`) |
 | **SDS 48 h Inventory [g]** | `1319.18` | `1319.18` | **`1319.18`** | Within `-0.006%` of monolithic 0D reference (`1319.27 g`) |
-| **Divertor Retention `div` [g]** | `0.03334` | `1.2203` | **`1.3809`** (W `0.560` / Cu `0.028` / CZ `0.793`) | 0D underestimates retention by **`41.4×`**; isothermal 1D by `11.6%` |
-| **Coolant `coolant_pipe.I[1]` [g]** | `5.3226` (**+33.1%**) | `4.1510` (+3.8%) | **`3.9980`** (high-fidelity baseline) | Microscopic trap "sponge effect" lowers coolant burden by **24.9%** |
-| **960-Step `OnlineGlobalAuditor` (`max|R|` / violations)** | `0.0792 g` / **0** | `0.0849 g` / **0** | **`0.0793 g` (`-0.0026%`) / 0** | Zero warnings (`0.5 g`) or kills (`50 g`) across all 960 steps |
+| **Divertor Retention `div` [g]** | `0.03334` | `1.2203` | **`1.3809`** (W `0.5602` / Cu `0.0279` / CZ `0.7927`) | 0D underestimates retention by **`41.4×`**; isothermal 1D by `11.6%` |
+| **Coolant `coolant_pipe.I[1]` [g]** | `5.3224` (**+33.1%**) | `4.1509` (+3.8%) | **`3.9979`** (high-fidelity baseline) | Microscopic trap "sponge effect" lowers coolant burden by **24.9%** |
+| **960-Step `OnlineGlobalAuditor` (`max|R|` / violations)** | `0.0794 g` / **0** | `0.0849 g` / **0** | **`0.0793 g` (`-0.0026%`) / 0** | Zero warnings (`0.5 g`) or kills (`50 g`) across all 960 steps |
 
 ![TRICYS Online-Step 3-Way Plant Comparison](../assets/images/benchmarks/cosim_topic2/Fig05_0d_online_step_comparison.png)

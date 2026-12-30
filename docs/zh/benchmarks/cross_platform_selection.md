@@ -10,7 +10,7 @@
 | :--- | :---: | :---: | :---: | :---: |
 | **图形化 / 声明式组件建模** | **Native** (Modelica 4.0) | **Native** (Block/Connection) | N/A (手写矩阵/RHS) | Input File (Scalar/FEM) |
 | **原生模型静态合规审查 (`model review`)** | **Native** | N/A | N/A | N/A |
-| **全局质量守恒闭合精度** | **`1e-11 ~ 1e-9 g`** | `1e-11 ~ 1e-7 g` | **`1e-12 ~ 1e-10 g`** | `1e-9 ~ 1e-6 g` |
+| **全局质量守恒闭合精度** | **`1e-11 ~ 1e-7 g`** | `1e-11 ~ 1e-7 g` | **`1e-12 ~ 1e-10 g`** | `1e-9 ~ 1e-6 g` |
 | **批量多核参数扫描 (`N=64`, 4 核)** | **Native (`18.910 s`, 23 LOC)** | Via Script (`1025.126 s`*, 165 LOC) | Via Script (`113.274 s`, 148 LOC) | Via Script (`1941.008 s`*, 240 LOC) |
 | **单次编译跨批次摊销** | **Native (`24.9×` 摊销降本)** | N/A (纯 Python) | N/A (纯 Python) | 需复用 MOOSE 可执行文件 |
 | **双层嵌套自持优化 (`I_S_0*`, `TBR_R*`)** | **Native (Track 1 `7.532 s` / Track 2 `32.831 s`)** | Via Script (`42.293 s`, 182 LOC) | Via Script (`7.138 s`, 175 LOC) | Via Script (`2346.432 s`*, 265 LOC) |
@@ -39,8 +39,9 @@
 在独立伴随仓库 `tricys_benchmarks` 根目录中，可在统一 All-in-One 容器内复现四方汇总矩阵与工作流脚本：
 
 ```bash
-# 重新汇总四方单次 0D 精度与性能矩阵
-python cross_platform_benchmarks/scripts/build_four_way_summary.py
+# 在独立 tricys_benchmarks/ 根目录执行（Linux / macOS / WSL）：
+RUN=./multiscale_cosim_benchmarks/docker/run_in_container.sh
+$RUN "python3 cross_platform_benchmarks/scripts/build_four_way_summary.py"
 
 # 查看独立单平台与工作流详细脚本说明
 # - tricys_benchmarks/cross_platform_benchmarks/platform_scipy/README.md

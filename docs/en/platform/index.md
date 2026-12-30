@@ -27,7 +27,7 @@ docker compose ps   # Wait until tricys_allinone reports healthy
 
 | Module | Access Method / URL | Stack | Stage |
 | :--- | :--- | :--- | :--- |
-| **[1. OMEdit](omedit.md)** | `OMEdit &` inside container (WSLg / X11) | OpenModelica 1.27.1 + offline MSL `3.2.3/4.0.0/4.1.0` | Visual `.mo` topology & diagram authoring |
+| **[1. OMEdit](omedit.md)** | `OMEdit &` inside container (WSLg / X11) | OpenModelica 1.27.2 + offline MSL `3.2.3/4.0.0/4.1.0` | Visual `.mo` topology & diagram authoring |
 | **[2. 3D Visualization Platform](web_3d_platform.md)** | `http://localhost:8080` *(Dashboard `/goview/` · API `:8000/docs`)* | `tricys_visual` (Vue 3 + Three.js) + `tricys_backend` (FastAPI) + `tricys_goview` | 3D digital twin, parameter forms, WebSocket logs & GoView |
 | **[3. HDF5 Explorer](hdf5_explorer.md)** | `http://localhost:8080/hdf5/` *(or `:8050`)* | `tricys/visualizer/` (Dash + Plotly + PyTables + Reports) | Multi-case out-of-core slicing, KPIs & automated reports |
 

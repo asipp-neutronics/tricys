@@ -5,7 +5,7 @@ hide:
 
 # Getting Started
 
-This guide covers TRICYS V2.0 **environment deployment**, your **first closed-loop plant simulation**, **result inspection & web dashboards**, and **seamless V1-to-V2 migration**. Every core workflow runs cleanly in headless terminals (`OMEdit` GUI is optional).
+This guide covers TRICYS V2.0 **environment deployment**, your **first closed-loop plant simulation**, **result inspection & web dashboards**, and **backward-compatible V1-to-V2 migration**. Every core workflow runs cleanly in headless terminals (`OMEdit` GUI is optional).
 
 ---
 
@@ -24,7 +24,7 @@ TRICYS V2.0 supports containerized, local, and HPC batch deployments. The **All-
     **Prerequisites**: Docker Engine + Docker Compose v2 *(optional for `OMEdit` GUI: Windows 11 WSLg or Linux X11)*.
 
     ```bash
-    # 1. Clone the repository (append --recursive if you have companion benchmark submodules)
+    # 1. Clone the repository (companion benchmarks live in the standalone sibling tricys_benchmarks repo)
     git clone https://github.com/asipp-neutronics/tricys.git
     cd tricys
 
@@ -38,7 +38,7 @@ TRICYS V2.0 supports containerized, local, and HPC batch deployments. The **All-
     ```
 
     !!! tip "Live Bind-Mount & Pre-Installed Multi-Physics Stack"
-        The host workspace is live-mounted at `/workspace/tricys` so edits to `.py`/`.mo`/`.yaml` take effect immediately. The image bundles **OpenModelica 1.27.1** (offline MSL `3.2.3/4.0.0/4.1.0`), **FESTIM 2.0 / DOLFINx 0.9.0** (`/dolfinx-env/bin/python3`), **DWSIM 9.0.5 + .NET 8** (`/usr/local/lib/dwsim`), and **FMPy / PathSim / SciPy**; optional **`h2iso`** can be placed at `../h2iso` (mounted read-only via `H2ISO_PATH` in `docker-compose.yml`, or `H2ISO_ROOT` in `tricys_benchmarks` scripts).
+        The host workspace is live-mounted at `/workspace/tricys` so edits to `.py`/`.mo`/`.yaml` take effect immediately. The image bundles **OpenModelica 1.27.2** (offline MSL `3.2.3/4.0.0/4.1.0`), **FESTIM 2.0 / DOLFINx 0.9.0** (`/dolfinx-env/bin/python3`), **DWSIM 9.0.5 + .NET 8** (`/usr/local/lib/dwsim`), and **FMPy / PathSim / SciPy**; optional **`h2iso`** can be placed at `../h2iso` (mounted read-only via `H2ISO_PATH` in `docker-compose.yml`, or `H2ISO_ROOT` in `tricys_benchmarks` scripts).
 
 === "Local Python + OpenModelica"
 
@@ -199,7 +199,7 @@ Each completed run writes:
 
 ---
 
-## 4. Seamless V1-to-V2 Migration {#migration}
+## 4. Backward-Compatible V1-to-V2 Migration {#migration}
 
 TRICYS V2.0 detects configuration versions automatically via `is_v2_config(data)` (`tricys/core/schema.py`) and maintains **100% backward compatibility** with existing V1 JSON configs (`tricys run -c old_config.json`, or legacy `tricys basic` / `tricys analysis`). Historical V1 examples are archived in `tricys/example/example_data/v1_examples_legacy/`.
 

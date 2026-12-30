@@ -26,9 +26,9 @@ OMEdit &
 ```
 
 ### Recommended Modeling Loop
-1. **Offline Libraries Preloaded**: The container ships **OpenModelica 1.27.1** with offline Modelica Standard Libraries (`3.2.3` / `4.0.0` / `4.1.0`) and preloads `example_model`, enabling full diagram and equation editing even in air-gapped networks;
+1. **Offline Libraries Preloaded**: The container ships **OpenModelica 1.27.2** with offline Modelica Standard Libraries (`3.2.3` / `4.0.0` / `4.1.0`) and preloads `example_model`, enabling full diagram and equation editing even in air-gapped networks;
 2. **Instant Host Synchronization**: Because `/workspace/tricys` is live bind-mounted, saving `.mo` edits in `OMEdit` immediately updates your host Git workspace;
-3. **Seamless CLI Audit & Execution**:
+3. **Integrated CLI Audit & Execution**:
    ```bash
    # Static health review (residence, decay, time-base & Abdou 1986 conservation checks)
    tricys model review tricys/example/example_data/example_model_single/example_model.mo example_model.Cycle --json

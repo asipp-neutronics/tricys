@@ -8,7 +8,7 @@ TRICYS V2.0 benchmarks plant-wide engineering tritium fuel cycle modeling and mu
 
 ## 1. Executive Summary (`tricys_benchmarks/reference_paper_benchmarks/jin2026_cfedr/`)
 
-The `reference_paper_benchmarks/jin2026_cfedr/` directory inside the standalone companion `tricys_benchmarks` repository (maintained in a private repository and not distributed with the public repository) hosts the **18-node** pure-Modelica plant model (`models/JIN2026.mo`, `CFEDR.Cycle`) aligned with Jin et al. (2026) Fig. 1 and Tables 1–3, together with **10 dedicated Schema 2.0 configurations** reproducing **Table 4 and all 12 core simulation figures (`Fig. 2`–`Fig. 13`)**:
+The `reference_paper_benchmarks/jin2026_cfedr/` directory inside the standalone companion `tricys_benchmarks` repository hosts the **19-node (18 tritium compartments + pulse source)** pure-Modelica plant model (`models/JIN2026.mo`, `CFEDR.Cycle`) aligned with Jin et al. (2026) Fig. 1 and Tables 1–3, together with **10 dedicated Schema 2.0 configurations** reproducing **Table 4 and all 12 core simulation figures (`Fig. 2`–`Fig. 13`)**:
 
 - **Model Health & Conservation**: Static model review passes with `0` findings (`19` inventory variables, `128` parameters); the 400-day baseline simulation maintains an 18-node plant-wide peak mass residual of **`2.489e-07 g`** (final `2.481e-07 g`).
 - **27-Metric Quantitative Agreement** (`data/jin2026_vs_literature_comparison.csv`):
@@ -79,11 +79,14 @@ Following §3.2.1 and Eq. (3), the baseline (`1500 MW, DF = 0.9`) safety reserve
 ## 4. Reproduction Commands & Related Multi-Scale Benchmarks
 
 ```bash
+# From standalone tricys_benchmarks/ root (All-in-One Docker container)
+RUN=./multiscale_cosim_benchmarks/docker/run_in_container.sh
+
 # 1. Static model review + Schema 2.0 validation & compile across all 10 configs
-python reference_paper_benchmarks/jin2026_cfedr/scripts/run_all_vv.py --mode validate
+$RUN "python3 reference_paper_benchmarks/jin2026_cfedr/scripts/run_all_vv.py --mode validate"
 
 # 2. Full 1-to-1 figure reproduction (simulations + comparison CSV + 12 PNGs)
-python reference_paper_benchmarks/jin2026_cfedr/scripts/run_all_vv.py --mode figures
+$RUN "python3 reference_paper_benchmarks/jin2026_cfedr/scripts/run_all_vv.py --mode figures"
 ```
 
 Multi-scale co-simulation studies extending the CFEDR fuel cycle topology are documented in the Layer 3 benchmarks:

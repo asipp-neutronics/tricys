@@ -1,6 +1,6 @@
 # Layer 2.2: Engineering Workflow Benchmarks (Sweeps / Optimization / FOC)
 
-Single-run smooth ODE benchmarks do not reflect production fusion engineering workloads. Under strict **same-physics, same-initial-condition, and same-tolerance (`same_physics = True`)** contracts, this section compares TRICYS V2.0, SciPy, PathSim, and TMAP8 across three realistic engineering workflows: parallel sweeps, nested self-sufficiency optimization, and non-periodic FOC operational schedules.
+Single-run smooth ODE benchmarks do not reflect production fusion engineering workloads. Under strict **same-physics and same-initial-condition (`same_physics = True`)** contracts (with each platform running its production accuracy solver tolerances disclosed below, supplemented by the containerized M7 equal-tolerance sensitivity check in `platform_scipy/`), this section compares TRICYS V2.0, SciPy, PathSim, and TMAP8 across three realistic engineering workflows: parallel sweeps, nested self-sufficiency optimization, and non-periodic FOC operational schedules.
 
 !!! note "Batch Separation & Statistical Scope (Local Workstation Workflow Batch)"
     - **Environment**: `Windows 11`, `Python 3.13.7`, `16` logical CPUs (`max_workers = 4` for sweeps), `TRICYS V2.0 (OpenModelica DASSL)`, `SciPy 1.16.1 (BDF)`, `PathSim 0.33.0 (GEAR52A)`, and `TMAP8 (idaholab/tmap8:latest, Docker)`. Data archived in `tricys_benchmarks/cross_platform_benchmarks/workflow_benchmarks/data/`.
@@ -38,14 +38,14 @@ Jointly solves minimum start-up inventory $I_{S,0}^*$ (outer constraint $\min I_
 | Platform & Track | Converged $I_{S,0}^*$ (g) | Converged $\text{TBR}_R^*$ | Nadir Inv. (g) | `ode_evals` | End-to-End Time (s) | Type | LOC |
 | :--- | ---: | ---: | ---: | ---: | ---: | :---: | ---: |
 | **TRICYS V2.0 (Native Track 1: `dual_basis`)** | **54546.020** | **1.213037** | `30601.72` | **2** | **7.532** | `measured` | **45 (YAML)** |
-| **TRICYS V2.0 (Native Track 2: `nested_bisection`)** | **54545.898** | **1.213086** | `30601.66` | 176 *(88 cand.)* | **32.831** | `measured` | **45 (YAML)** |
+| **TRICYS V2.0 (Native Track 2: `nested_bisection`)** | **54545.898** | **1.213086** | `30601.66` | 88 | **32.831** | `measured` | **45 (YAML)** |
 | **SciPy `1.16.1` (BDF + Custom Nested Bisection)** | **54545.898** | **1.213086** | `30601.66` | 88 | **7.138** | `measured` | 175 (Python) |
 | **PathSim `0.33.0` (GEAR52A + Custom Nested Bisection)** | **54545.898** | **1.213086** | `30600.77` | 88 | **42.293** | `measured` | 182 (Python) |
 | **TMAP8 (Docker MOOSE + External Script)** | `54545.898` | `1.213086` | — | 88 | `2346.432` | `scaled` (`88×26.664 s`) | ~265 |
 
 ![Workflow 2 Nested Optimization Convergence & Runtime](../assets/images/benchmarks/cross_platform/Fig02_nested_optimization.png)
 
-- **Dual-Track Synergy**: On threshold-free linear plants, TRICYS **Track 1 (`dual_basis`)** compresses 88 candidate evaluations into **2 basis runs** (`7.532 s`, **`4.36×`** faster than Track 2, `< 0.005%` error); on nonlinear thresholded/pulsed plants, **Track 2 (`nested_bisection`)** converges out of the box (`32.831 s` vs. PathSim's `42.293 s`) with zero custom optimizer code.
+- **Dual-Track Synergy**: On threshold-free linear plants, TRICYS **Track 1 (`dual_basis`)** compresses 88 candidate evaluations into **2 basis runs** (`7.532 s`, **`4.36×`** faster than Track 2, `< 0.005%` error); on nonlinear thresholded/pulsed plants, **Track 2 (`nested_bisection`)** converges out of the box (`32.831 s` vs. PathSim's `42.293 s`) with zero custom optimizer code. In the upgraded containerized WF2 ablation (`tricys_benchmarks/cross_platform_benchmarks/workflow_benchmarks/scaling_and_uq/`), narrow-band hot-start + safeguarded secant further reduces tight-tolerance Track 2 evaluations from `120` to **`51`** (`2.312 s` vs. `4.912 s` solve+replay).
 
 ---
 

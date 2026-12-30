@@ -79,11 +79,14 @@ TRICYS V2.0 的全厂工程级氚燃料循环建模与跨尺度多物理场协�
 ## 4. 一键复现与延伸协同基准
 
 ```bash
+# 在独立 tricys_benchmarks/ 根目录通过统一容器执行
+RUN=./multiscale_cosim_benchmarks/docker/run_in_container.sh
+
 # 1. 模型静态体检 + 10 份 Schema 2.0 复现配置校验与编译
-python reference_paper_benchmarks/jin2026_cfedr/scripts/run_all_vv.py --mode validate
+$RUN "python3 reference_paper_benchmarks/jin2026_cfedr/scripts/run_all_vv.py --mode validate"
 
 # 2. 一键执行全套 1:1 文献图表复现（批量仿真 + 误差比对 + 生成 12 张 300 DPI 图片）
-python reference_paper_benchmarks/jin2026_cfedr/scripts/run_all_vv.py --mode figures
+$RUN "python3 reference_paper_benchmarks/jin2026_cfedr/scripts/run_all_vv.py --mode figures"
 ```
 
 基于 CFEDR 燃料循环拓扑的多物理场跨尺度协同验证（含低温精馏 `I-ISS` 与偏滤器微观有限元滞留耦合）已独立沉淀于 Layer 3 协同基准：

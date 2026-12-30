@@ -10,7 +10,7 @@ Synthesizing all evidence from [Layer 2.1: Four-Way Single-Run 0D Matrix](cross_
 | :--- | :---: | :---: | :---: | :---: |
 | **Declarative / Graphical Component Modeling** | **Native** (Modelica 4.0) | **Native** (Block/Connection) | N/A (manual RHS/matrices) | Input File (Scalar/FEM) |
 | **Native Static Model Compliance Audit (`model review`)** | **Native** | N/A | N/A | N/A |
-| **Global Mass Conservation Precision** | **`1e-11 ~ 1e-9 g`** | `1e-11 ~ 1e-7 g` | **`1e-12 ~ 1e-10 g`** | `1e-9 ~ 1e-6 g` |
+| **Global Mass Conservation Precision** | **`1e-11 ~ 1e-7 g`** | `1e-11 ~ 1e-7 g` | **`1e-12 ~ 1e-10 g`** | `1e-9 ~ 1e-6 g` |
 | **Parallel Parameter Sweep (`N=64`, 4 Workers)** | **Native (`18.910 s`, 23 LOC)** | Via Script (`1025.126 s`*, 165 LOC) | Via Script (`113.274 s`, 148 LOC) | Via Script (`1941.008 s`*, 240 LOC) |
 | **Compile-Once Batch Amortization** | **Native (`24.9×` cost reduction)** | N/A (pure Python) | N/A (pure Python) | Requires reusing MOOSE binary |
 | **Nested Self-Sufficiency Optimization (`I_S_0*`, `TBR_R*`)** | **Native (Track 1 `7.532 s` / Track 2 `32.831 s`)** | Via Script (`42.293 s`, 182 LOC) | Via Script (`7.138 s`, 175 LOC) | Via Script (`2346.432 s`*, 265 LOC) |
@@ -39,8 +39,9 @@ Synthesizing all evidence from [Layer 2.1: Four-Way Single-Run 0D Matrix](cross_
 Using the standalone companion `tricys_benchmarks` repository, regenerate the four-way summary matrix and inspect individual platform/workflow runners:
 
 ```bash
-# Rebuild the four-way single-run 0D accuracy and performance summary
-python cross_platform_benchmarks/scripts/build_four_way_summary.py
+# From tricys_benchmarks/ root (Linux / macOS / WSL):
+RUN=./multiscale_cosim_benchmarks/docker/run_in_container.sh
+$RUN "python3 cross_platform_benchmarks/scripts/build_four_way_summary.py"
 
 # Individual platform and workflow benchmark documentation:
 # - tricys_benchmarks/cross_platform_benchmarks/platform_scipy/README.md

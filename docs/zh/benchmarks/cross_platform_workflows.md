@@ -1,6 +1,6 @@
 # Layer 2.2：三大工程工作流对标（扫描 / 嵌套优化 / FOC 调度）
 
-单次光滑求解无法反映真实聚变工程中的核心工作负载。本小节在**严格同物理方程、同初值、同验收容差（`same_physics = True`）**契约下，对比 TRICYS V2.0、SciPy、PathSim 与 TMAP8 在三类高频工程工作流中的吞吐效率、跨平台物理一致性与代码维护成本（LOC）。
+单次光滑求解无法反映真实聚变工程中的核心工作负载。本小节在**严格同物理方程、同初值（`same_physics = True`）**契约下（各平台采用各自标准生产求解容差，并辅以 `platform_scipy/` 的容器内 M7 同容差敏感性核验），对比 TRICYS V2.0、SciPy、PathSim 与 TMAP8 在三类高频工程工作流中的吞吐效率、跨平台物理一致性与代码维护成本（LOC）。
 
 !!! note "运行批次与统计口径声明（独立本地工作流批次）"
     - **环境元数据**：`Windows 11`，`Python 3.13.7`，`16` 逻辑核（扫参统一 `max_workers = 4`），`TRICYS V2.0 (OpenModelica DASSL)`、`SciPy 1.16.1 (BDF)`、`PathSim 0.33.0 (GEAR52A)`、`TMAP8 (idaholab/tmap8:latest, Docker)`；数据归档于 `tricys_benchmarks/cross_platform_benchmarks/workflow_benchmarks/data/`。
@@ -38,14 +38,14 @@
 | 平台与算法轨道 | 收敛 $I_{S,0}^*$ (g) | 收敛 $\text{TBR}_R^*$ | 谷底库存 (g) | `ode_evals` | 端到端总耗时 (s) | 测量类型 | LOC |
 | :--- | ---: | ---: | ---: | ---: | ---: | :---: | ---: |
 | **TRICYS V2.0（原生 Track 1：`dual_basis`）** | **54546.020** | **1.213037** | `30601.72` | **2** | **7.532** | `measured` | **45 (YAML)** |
-| **TRICYS V2.0（原生 Track 2：`nested_bisection`）** | **54545.898** | **1.213086** | `30601.66` | 176 *(88 候选)* | **32.831** | `measured` | **45 (YAML)** |
+| **TRICYS V2.0（原生 Track 2：`nested_bisection`）** | **54545.898** | **1.213086** | `30601.66` | 88 | **32.831** | `measured` | **45 (YAML)** |
 | **SciPy `1.16.1`（BDF + 手写嵌套二分）** | **54545.898** | **1.213086** | `30601.66` | 88 | **7.138** | `measured` | 175 (Python) |
 | **PathSim `0.33.0`（GEAR52A + 手写嵌套二分）** | **54545.898** | **1.213086** | `30600.77` | 88 | **42.293** | `measured` | 182 (Python) |
 | **TMAP8（Docker MOOSE + 外部脚本）** | `54545.898` | `1.213086` | — | 88 | `2346.432` | `scaled` (`88×26.664 s`) | ~265 |
 
 ![Workflow 2 双层嵌套优化收敛轨迹与端到端耗时](../assets/images/benchmarks/cross_platform/Fig02_nested_optimization.png)
 
-- **双轨协同优势**：面对无门槛线性堆型，TRICYS **Track 1 (`dual_basis`)** 仅需 **2 次基解** 即可将 88 次候选反演压缩至 **`7.532 s`**（较 Track 2 提速 **`4.36×`**，偏差 `< 0.005%`）；面对含分段门槛或脉冲非线性堆型，**Track 2 (`nested_bisection`)** 无需手写优化器即可通用收敛（`32.831 s`，优于 PathSim 的 `42.293 s`）。
+- **双轨协同优势**：面对无门槛线性堆型，TRICYS **Track 1 (`dual_basis`)** 仅需 **2 次基解** 即可将 88 次候选反演压缩至 **`7.532 s`**（较 Track 2 提速 **`4.36×`**，偏差 `< 0.005%`）；面对含分段门槛或脉冲非线性堆型，**Track 2 (`nested_bisection`)** 无需手写优化器即可通用收敛（`32.831 s`，优于 PathSim 的 `42.293 s`）。在升级版容器消融中（`tricys_benchmarks/cross_platform_benchmarks/workflow_benchmarks/scaling_and_uq/`），窄带热启动 + 保护割线进一步将严容差 Track 2 评估次数从 `120` 压降至 **`51`**（求解+复演 `2.312 s` vs `4.912 s`）。
 
 ---
 

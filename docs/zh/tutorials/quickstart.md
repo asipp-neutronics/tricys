@@ -24,7 +24,7 @@ TRICYS V2.0 支持从单容器全栈部署到 HPC 集群批处理与本地开发
     **前置条件**：Docker Engine + Docker Compose v2（如需 `OMEdit` GUI，可选 Windows 11 WSLg 或 Linux X11）。
 
     ```bash
-    # 1. 克隆仓库（如需伴随基准子模块可附加 --recursive）
+    # 1. 克隆核心仓库（伴随基准套件托管于独立同级仓库 tricys_benchmarks）
     git clone https://github.com/asipp-neutronics/tricys.git
     cd tricys
 
@@ -38,7 +38,7 @@ TRICYS V2.0 支持从单容器全栈部署到 HPC 集群批处理与本地开发
     ```
 
     !!! tip "双向热挂载与内置多物理场栈"
-        宿主机仓库已实时挂载至容器 `/workspace/tricys`，修改 `.py`/`.mo`/`.yaml` 秒级生效。容器预装 **OpenModelica 1.27.1**（离线 MSL `3.2.3/4.0.0/4.1.0`）、**FESTIM 2.0 / DOLFINx 0.9.0**（`/dolfinx-env/bin/python3`）、**DWSIM 9.0.5 + .NET 8**（`/usr/local/lib/dwsim`）、**FMPy / PathSim / SciPy**；可选 **`h2iso`** 置于 `../h2iso`（`docker-compose.yml` 通过 `H2ISO_PATH` 只读挂载至 `/workspace/h2iso`；伴随基准脚本通过 `H2ISO_ROOT` 指定）。
+        宿主机仓库已实时挂载至容器 `/workspace/tricys`，修改 `.py`/`.mo`/`.yaml` 秒级生效。容器预装 **OpenModelica 1.27.2**（离线 MSL `3.2.3/4.0.0/4.1.0`）、**FESTIM 2.0 / DOLFINx 0.9.0**（`/dolfinx-env/bin/python3`）、**DWSIM 9.0.5 + .NET 8**（`/usr/local/lib/dwsim`）、**FMPy / PathSim / SciPy**；可选 **`h2iso`** 置于 `../h2iso`（`docker-compose.yml` 通过 `H2ISO_PATH` 只读挂载至 `/workspace/h2iso`；伴随基准脚本通过 `H2ISO_ROOT` 指定）。
 
 === "本地 Python + OpenModelica"
 

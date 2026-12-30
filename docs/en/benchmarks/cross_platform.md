@@ -63,7 +63,7 @@ This section benchmarks **TRICYS V2.0 (`OpenModelica DASSL`)**, **SciPy (`solve_
 | **TRICYS V2.0 (`DASSL`)** | `10.647 s` *(incl. compile)* | `7.568 s` *(incl. compile)* | — *(direct exact pulses)* | **`17.555 s`** *(`measured`)* | `0.415–0.842` |
 | **SciPy `1.18.1` (`BDF`)** | **`0.082 s`** | **`7.714 s`** | **`0.209 s`** | `174.045 s` *(`measured`)* | `0.087–0.201` |
 | **PathSim `0.33.0` (`GEAR52A`)** | `0.643 s` | `70.824 s` | `0.928 s` | `~28.3 min` *(`scaled`: `24×70.824 s`)* | `0.623–0.842` |
-| **TMAP8 (`BDF2/PJFNK`)** | `14.471 s` *(solve `13.434 s`)* | `103.249 s` *(fixed dt)* | `8.759 s` *(solve `8.155 s`)* | `~41.3 min` *(`scaled`: `24×103.249 s`)* | `19.01–42.73` |
+| **TMAP8 (`BDF2/PJFNK`)** | `14.471 s` *(solve `13.434 s`)* | `103.249 s` *(fixed dt)* | `8.759 s` *(solve `8.155 s`)* | `~41.0 min` *(`scaled`: `0.697 + 24×102.552 s`)* | `19.01–42.73` |
 
 - **Smooth single-run ODEs**: Handwritten `SciPy` (`0.082–0.209 s`) and `PathSim` (`0.643–0.928 s`) avoid C compilation startup and finish fastest.
 - **High-frequency long-horizon pulsed operation (5,760 pulses)**: TRICYS completes in **`17.555 s`** (**`9.9×`** faster than measured SciPy) with exact pulse-edge and 14-threshold event localization.

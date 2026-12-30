@@ -60,5 +60,5 @@ Synchronized from `tricys_benchmarks/tests/convergence/timestep_convergence.json
 ```bash
 RUN=./multiscale_cosim_benchmarks/docker/run_in_container.sh
 $RUN "python3 tests/convergence/run_timestep_convergence.py"
-pytest -q --disable-warnings -p no:cacheprovider tests/test_convergence_and_boundaries.py
+$RUN "python3 -m pytest -q --disable-warnings -p no:cacheprovider tests/test_convergence_and_boundaries.py"
 ```

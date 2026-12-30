@@ -15,7 +15,7 @@
 | **5** | **Physics Reference vs. Ground Truth** | Use Abdou 1986 / 2021 literature for engineering sanity and MRT remediation without forcing user models into rigid textbook topologies; treat live `.mo` and `v2_examples` as ground truth |
 | **6** | **Plugin Autonomy & AST Sandbox** | Author custom plugins when requirements exceed built-ins while strictly obeying the AST denylist (no `subprocess`/`socket`/`eval`/`os.system`) and resolving columns via `PhysicsSemanticResolver` |
 | **7** | **Co-Simulation Boundaries & Swap Rules** | Forbid `substitute_model` in `offline_table` and `online_step`; mandate it only in `parameter_injection` with `submodel_replacer.py` port checks; never mix 5D atomic and 6D molecular streams directly |
-| **8** | **Unified Container & Dual-Side Live Mount** | Use `tricys_allinone` (OpenModelica 1.27.1 + FESTIM 2.0 + DWSIM 9.0.5 + `h2iso`); edit on host, execute inside container as `-u appuser` |
+| **8** | **Unified Container & Dual-Side Live Mount** | Use `tricys_allinone` (OpenModelica 1.27.2 + FESTIM 2.0 + DWSIM 9.0.5 + `h2iso`); edit on host, execute inside container as `-u appuser` |
 
 ---
 

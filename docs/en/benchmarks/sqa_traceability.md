@@ -38,5 +38,5 @@ All core requirements are version-controlled in the main repository and continuo
 - **Public Repository CI (`.github/workflows/build_test.yml`)**: Every push and PR runs:
   1. `Core Unit Tests & V2 Examples DAG Validation`: Executes `pytest -v -m build_test test` (**161 passed** out of `459` total tests in `test/`) plus `pytest test/test_example_runner.py` across all 12 official examples;
   2. `Container Multi-Physics Environment Validation`: Runs Example 01 end-to-end inside `ghcr.io/asipp-neutronics/tricys:latest` as non-root `appuser`.
-- **Containerized Cross-Layer Regression Baseline**: **38/38 passing checks** inside the unified All-in-One image (`25` benchmark integrity, boundary-contract, and timestep-convergence tests in `tricys_benchmarks/tests/` + `13` core co-sim/DWSIM regressions).
+- **Containerized Cross-Layer Regression Baseline**: **43/43 passing checks** inside the unified All-in-One image (`25` core benchmark integrity, boundary-contract, and timestep-convergence tests in `tricys_benchmarks/tests/` + `5` extended archive & traceability guards + `13` core co-sim/DWSIM regressions).
 - **Documentation Gate (`.github/workflows/deploy_docs.yml`)**: Enforces `mkdocs build --strict` so broken links or markup warnings block deployment.

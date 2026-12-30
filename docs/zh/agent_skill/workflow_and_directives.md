@@ -15,7 +15,7 @@
 | **5** | **常识边界 vs 实测金标准** | Abdou 1986 / 2021 等文献作为聚变物理常识与 MRT 修补参考，严禁强求用户模型套用文献固定拓扑；以实测 `.mo` 与 `v2_examples` 为落地金标准 |
 | **6** | **插件自治与 AST 安全红线** | 遇到未内置需求时主动编写外部插件；严格遵守 AST 沙箱黑名单（禁用 `subprocess`/`socket`/`eval`/`os.system` 等），使用 `PhysicsSemanticResolver` 解耦列名 |
 | **7** | **协同范式边界与替换红线** | `offline_table` 与 `online_step` **严禁声明 `substitute_model`**；仅 `parameter_injection` 必须显式声明并通过 `submodel_replacer.py` 零悬空校验；严禁混接 5D 原子流与 6D 分子流 |
-| **8** | **统一容器与双端热挂载** | 依托 `tricys_allinone` 单容器（OpenModelica 1.27.1 + FESTIM 2.0 + DWSIM 9.0.5 + `h2iso`），宿主机改码、容器 `-u appuser` 执行，严禁破坏宿主机属主 |
+| **8** | **统一容器与双端热挂载** | 依托 `tricys_allinone` 单容器（OpenModelica 1.27.2 + FESTIM 2.0 + DWSIM 9.0.5 + `h2iso`），宿主机改码、容器 `-u appuser` 执行，严禁破坏宿主机属主 |
 
 ---
 

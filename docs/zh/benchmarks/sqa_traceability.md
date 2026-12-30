@@ -38,5 +38,5 @@
 - **公开主仓 CI（`.github/workflows/build_test.yml`）**：每次 Push / PR 自动执行两大作业：
   1. `Core Unit Tests & V2 Examples DAG Validation`：运行 `pytest -v -m build_test test`（实测 **161 passed**，主仓 `test/` 总计 `459` 项测试）与 `pytest test/test_example_runner.py`（全部 12 份官方示例的 Schema 校验与 DAG 编译）；
   2. `Container Multi-Physics Environment Validation`：在 `ghcr.io/asipp-neutronics/tricys:latest` 容器中以非 root `appuser` 实跑示例 01 验证端到端求解链路。
-- **跨层容器联调基线**：在统一 All-in-One 镜像中完成 **38 项联调回归全通过**（`tricys_benchmarks/tests/` **25 项** 完整性/边界合同/时间步收敛测试 + 主仓协同与 DWSIM 回归 **13 项**）。
+- **跨层容器联调基线**：在统一 All-in-One 镜像中完成 **43 项联调回归全通过**（`tricys_benchmarks/tests/` **25 项** 完整性/边界合同/时间步收敛测试 + 扩展归档与溯源守卫 **5 项** + 主仓协同与 DWSIM 回归 **13 项**）。
 - **文档门禁（`.github/workflows/deploy_docs.yml`）**：强制执行 `mkdocs build --strict`，任何死链、缺失锚点或语法告警均会阻断部署。

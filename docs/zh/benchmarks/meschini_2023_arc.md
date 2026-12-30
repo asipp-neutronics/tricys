@@ -1,6 +1,6 @@
 # Meschini2023_ARC 液态 FLiBe 包层基准验证报告
 
-TRICYS V2.0 在独立伴随仓库 `tricys_benchmarks`的 `reference_paper_benchmarks/meschini2023_arc/` 目录中，构建了 **ARC 级紧凑高场聚变堆 11 隔室纯 Modelica 模型**（`models/Meschini2023.mo`，`Meschini2023.Cycle`），面向液态 FLiBe 包层、氚分离膜（TSM）与直通内循环（DIR）拓扑开展三层证据链验证：
+TRICYS V2.0 在独立伴随仓库 `tricys_benchmarks` 的 `reference_paper_benchmarks/meschini2023_arc/` 目录中，构建了 **ARC 级紧凑高场聚变堆 11 隔室纯 Modelica 模型**（`models/Meschini2023.mo`，`Meschini2023.Cycle`），面向液态 FLiBe 包层、氚分离膜（TSM）与直通内循环（DIR）拓扑开展三层证据链验证：
 
 > Meschini, S., Ferry, S. E., Delaporte-Mathurin, R., & Whyte, D. G. (2023). *Modeling and analysis of the tritium fuel cycle for ARC- and STEP-class D-T fusion power plants*. **Nuclear Fusion**, 63(12), 126005. DOI: `10.1088/1741-4326/acf3fc`
 
@@ -11,7 +11,7 @@ TRICYS V2.0 在独立伴随仓库 `tricys_benchmarks`的 `reference_paper_benchm
 与 Abdou (2021) 3 GW 示范堆相比，Meschini et al. (2023) 的 ARC 级基准具有三项显著物理差异：
 
 - **极短液态 FLiBe 包层滞留时间**：额定氚燃烧率 $\dot{N}_{\text{burn}} = 3.2364\ \text{g/h}$（`8.99e-7 kg/s`），液态 FLiBe 增殖区滞留时间仅 $\tau_1 = 4500\ \text{s} = 1.25\ \text{h}$（对照 DEMO 的 `24 h`），稳态包层存量仅 `~4.66 g`；
-- **第 11 隔室 TSM 分离膜**：在提氚系统（TES, $\eta_2 = 0.70$）下游引入真空渗透膜（$\tau_{11} = 100\ \text{s}$）直返储罐，除氚系统（DS）滞留时间 $\tau_6 = 3600\ \text{s} = 1.0\ \text{h}$，并配置 `f_DIR = 0.50` 直通内循环；
+- **第 11 隔室 TSM 分离膜**：在提氚系统（TES, $\eta_2 = 0.70$）下游引入真空渗透膜（$\tau_{11} = 100\ \text{s}$）直返储存系统，除氚系统（DS）滞留时间 $\tau_6 = 3600\ \text{s} = 1.0\ \text{h}$，并配置 `f_DIR = 0.50` 直通内循环；
 - **脉冲-等效混合驱动**：前 20 天（`0–480 h`）以 `0.5 h` 周期、`AF = 0.75` 方波精确驱动（960 个脉冲），`480 h` 后切换至连续等效可用因子 `AF = 0.75` 以高效积分至 3 年（`26298 h`）。
 
 ### 核心验证结论
@@ -26,12 +26,12 @@ TRICYS V2.0 在独立伴随仓库 `tricys_benchmarks`的 `reference_paper_benchm
 
 | 核对项 | 论文参考值（Meschini 2023） | TRICYS V2.0 | 绝对误差 | 相对误差 | 全程轨迹 MRE（$t \ge 12\ \text{h}$） |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| 储罐终值 $I_{10}(20\ \text{d})$ (g) | `753.6135` | **`753.4192`** | `0.1943 g` | **`0.0258%`** | **`0.0119%`** |
+| 储存系统终值 $I_{10}(20\ \text{d})$ (g) | `753.6135` | **`753.4192`** | `0.1943 g` | **`0.0258%`** | **`0.0119%`** |
 | ISS 终值 $I_9(20\ \text{d})$ (g) | `333.5837` | **`333.5471`** | `0.0366 g` | **`0.0110%`** | **`0.00905%`** |
 | TES 终值 $I_2(20\ \text{d})$ (g) | `89.4159` | **`89.4145`** | `0.00147 g` | **`0.00164%`** | **`0.000789%`** |
 | 增殖区终值 $I_1(20\ \text{d})$ (g) | `4.5144` | **`4.5151`** | `0.00078 g` | **`0.0172%`** | **`0.0144%`** |
-| 储罐谷底最小库存 $I_{\min}$ (g) | `697.3025` | **`697.2807`** | `0.0218 g` | **`0.00312%`** | — |
-| 储罐自持拐点时间 $t_m$ (days) | `4.390625` | **`4.390625`** | `8.88e-12 d` | **`2.02e-10%`** | — |
+| 储存系统谷底最小库存 $I_{\min}$ (g) | `697.3025` | **`697.2807`** | `0.0218 g` | **`0.00312%`** | — |
+| 储存系统自持拐点时间 $t_m$ (days) | `4.390625` | **`4.390625`** | `8.88e-12 d` | **`2.02e-10%`** | — |
 
 ![Meschini 2023 20 天脉冲启动四子系统验证](../assets/images/benchmarks/meschini/Fig01_arc_20day_vs_literature.png)
 

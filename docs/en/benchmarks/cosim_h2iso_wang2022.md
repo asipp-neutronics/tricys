@@ -23,11 +23,11 @@ Reported strictly without stage-efficiency fitting (`E = 1.0`, $k_{ij} = 0$) or 
 | System / Case (`E = 1.0`, no packing multiplier) | EOS / Enthalpy | `V_N` [m³] | Total Holdup [mol] | Diff vs. Paper | Key Column Metrics |
 | :--- | :--- | ---: | ---: | ---: | :--- |
 | **ISS-I Literature Reference** | Aspen Plus | — | `26.3239` | — | `CD1=4.865, CD2=1.439, CD3=19.967, CD4=0.053` |
-| ISS-I Ideal VLE Baseline (`K_eq` fixed) | `Souers` / CMO | `2.0e-4` | `16.8884` | `-35.84%` | `CD2=1.475 (+2.5%), CD3=14.266 (-28.6%)` |
+| ISS-I Ideal VLE Baseline (`K_eq` fixed, Souers; `PLXANT` yields `17.0229 / -35.33%`) | `Souers` / CMO | `2.0e-4` | `16.8884` | `-35.84%` | `CD2=1.475 (+2.5%), CD3=14.266 (-28.6%)` |
 | ISS-I Cubic EOS (CMO) | `wang2022-pr` | `1.0e-4` | **`22.4553`** | **`-14.70%`** | `CD2=1.418 (-1.5%), CD3=19.113 (-4.3%)` |
 | **ISS-I Cubic EOS + Non-CMO (liq/vap)** | **`wang2022-pr` / `H-A`** | **`1.0e-4`** | **`22.5772–22.6367`** | **`-14.23% ~ -14.01%`** | Within paper's `15%` uncertainty band; `eb <= 4.3e-7 W` |
 | **ISS-O Literature Reference** | Aspen Plus | — | `2.4847` | — | `CD1=0.0014, CD2=1.2944, CD3=1.1889` |
-| ISS-O Ideal VLE Baseline (`K_eq` fixed) | `Souers` / CMO | `2.0e-4` | `4.6664` | `+87.81%` | `CD3` bottoms `T2=99.9583%`, holdup high |
+| ISS-O Ideal VLE Baseline (`K_eq` fixed, Souers; `PLXANT` yields `4.6511 / +87.19%`) | `Souers` / CMO | `2.0e-4` | `4.6664` | `+87.81%` | `CD3` bottoms `T2=99.9583%`, holdup high |
 | ISS-O Cubic EOS (§2.3 `HT-only`, CMO) | `wang2022-srk` | `1.0e-4` | **`2.7550`** | **`+10.88%`** | All 6 end-stage temps within `0.02–0.08 K` |
 | **ISS-O Cubic EOS + Non-CMO (liq/vap)** | **`wang2022-srk` / `H-A`** | **`1.0e-4`** | **`2.7896 / 2.7958`** | **`+12.27% / +12.52%`** | Vapor branch matches all 6 duties within **`0.6%–3.4%`**, `CD2 HT50% = 60.35` (Fig. 16: `60.37`) |
 
@@ -48,12 +48,12 @@ Coupled into `example_model.Cycle` via `Generic_ISS_Adapters.ISS_I_Adapter` and 
 
 | Case | Wall Time | `SDS` Min Inventory (g) | `SDS` 240 h (g) | `I-ISS` 240 h Holdup (g) | `O-ISS` 240 h Holdup (g) | `O-ISS` Exhaust Leak (g) |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Case 0 (`0D Lumped`)** | `8.49 s` | `1,136.61` | `1,558.64` | `501.45` | `132.86` | — |
-| **Case 1 (`ParamInject Default`)** | `7.80 s` | `1,084.64` | `1,516.81` | `657.52` | `19.79` | `1.6×10⁻⁵` (leaks on WDS onset) |
-| **Case 2 (`ParamInject Physics-Fixed`)** | **`7.41 s`** | **`1,545.86`** | **`1,958.40`** | **`179.30`** | `55.77` | **`0.0` (`<10⁻¹²`)** |
-| **Case 3 (`ParamInject Wang2022 Ref`)** | `7.76 s` | **`1,427.21`** | **`1,859.19`** | **`311.00`** | `23.44` | **`0.0` (`<10⁻¹²`)** |
+| **Case 0 (`0D Lumped`)** | `8.54 s` | `1,136.61` | `1,558.64` | `501.45` | `132.86` | — |
+| **Case 1 (`ParamInject Default`)** | `7.90 s` | `1,084.64` | `1,516.81` | `657.52` | `19.79` | `1.55×10⁻⁵` (leaks on WDS onset) |
+| **Case 2 (`ParamInject Physics-Fixed`)** | **`7.64 s`** | **`1,545.86`** | **`1,958.40`** | **`179.30`** | `55.77` | **`0.0` (`<10⁻¹²`)** |
+| **Case 3 (`ParamInject Wang2022 Ref`)** | `8.55 s` | **`1,427.21`** | **`1,859.19`** | **`311.00`** | `23.44` | **`0.0` (`<10⁻¹²`)** |
 
 ![0D Full-Plant Parameter Injection Comparison](../assets/images/benchmarks/cosim_topic1/Fig05_0d_param_inject_comparison.png)
 
 - **Closed-Loop Amplification**: Uniform `tau = 1.0 h` assumptions are magnified by `~4×` internal recycle in `ISS-I`, artificially depressing minimum `SDS` inventory by **`343–461 g`**, while uncorrected `K_eq` triggers a 6-order-of-magnitude `O-ISS` exhaust spike once `WDS` activates around `t ≈ 215 h`.
-- **High-Throughput Execution**: Full 10-day 6-species molecular co-simulation completes in **`7.4 s`**—faster than the threshold-switching 0D lumped baseline (`8.5 s`).
+- **High-Throughput Execution**: Full 10-day 6-species molecular co-simulation completes in **`7.64 s`**—faster than the threshold-switching 0D lumped baseline (`8.54 s`).

@@ -27,7 +27,7 @@ docker compose ps   # 等待 tricys_allinone 状态变为 healthy
 
 | 模块 | 入口方式 / 地址 | 核心技术栈 | 适用环节 |
 | :--- | :--- | :--- | :--- |
-| **[1. OMEdit](omedit.md)** | 容器内 `OMEdit &`（WSLg / X11 透传） | OpenModelica 1.27.1 + 离线 MSL `3.2.3/4.0.0/4.1.0` | 图形化 `.mo` 拓扑搭建与组件连线编辑 |
+| **[1. OMEdit](omedit.md)** | 容器内 `OMEdit &`（WSLg / X11 透传） | OpenModelica 1.27.2 + 离线 MSL `3.2.3/4.0.0/4.1.0` | 图形化 `.mo` 拓扑搭建与组件连线编辑 |
 | **[2. 三维可视化平台](web_3d_platform.md)** | `http://localhost:8080` *(大屏 `/goview/` · API `:8000/docs`)* | `tricys_visual` (Vue 3 + Three.js) + `tricys_backend` (FastAPI) + `tricys_goview` | 3D 数字孪生、参数表单、WebSocket 监控与低代码大屏 |
 | **[3. HDF5 交互看板](hdf5_explorer.md)** | `http://localhost:8080/hdf5/` *(或 `:8050`)* | `tricys/visualizer/` (Dash + Plotly + PyTables + 报告引擎) | 多工况核外切片叠加、KPI 对比与三格式自动报告 |
 

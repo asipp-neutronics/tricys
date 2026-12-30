@@ -1,6 +1,6 @@
 # Abdou2021_DEMO Verification & Validation Benchmark
 
-TRICYS V2.0 consolidates theoretical Verification & Validation (V&V) benchmarks under `reference_paper_benchmarks/abdou2021_demo/` inside the standalone companion `tricys_benchmarks` repository (maintained in a private repository and not distributed with the public repository), reproducing all 11 benchmark figures (**292 digitized calculation markers**) from the seminal DEMO tritium self-sufficiency study:
+TRICYS V2.0 consolidates theoretical Verification & Validation (V&V) benchmarks under `reference_paper_benchmarks/abdou2021_demo/` inside the standalone companion `tricys_benchmarks` repository, reproducing all 11 benchmark figures (**292 digitized calculation markers**) from the seminal DEMO tritium self-sufficiency study:
 
 > Abdou, M. A., Riva, M., Ying, A., Day, C., Loarte, A., Baylor, L. R., Humrickhouse, P., Fuerst, T. F., & Cho, S. (2021). *Physics and technology considerations for the deuterium–tritium fuel cycle and conditions for tritium fuel self-sufficiency*. **Nuclear Fusion**, 61(1), 013001. DOI: `10.1088/1741-4326/abbf35`
 
@@ -115,12 +115,12 @@ Based on the automated CSV audit reports under `tricys_benchmarks/reference_pape
 RUN=./multiscale_cosim_benchmarks/docker/run_in_container.sh
 $RUN "python3 reference_paper_benchmarks/abdou2021_demo/scripts/run_all_vv.py"
 
-# Or run Track 1 / Track 2 suites and audit/plotting scripts individually
-python reference_paper_benchmarks/abdou2021_demo/scripts/run_track_suite.py --track track1
-python reference_paper_benchmarks/abdou2021_demo/scripts/run_track_suite.py --track track2
-python reference_paper_benchmarks/abdou2021_demo/scripts/compare_tracks_data.py
-python reference_paper_benchmarks/abdou2021_demo/scripts/compare_track1_with_literature.py
-python reference_paper_benchmarks/abdou2021_demo/scripts/compare_track_with_literature.py
-python reference_paper_benchmarks/abdou2021_demo/scripts/plot_track1_vs_literature.py
-python reference_paper_benchmarks/abdou2021_demo/scripts/plot_track2_vs_literature.py
+# Or run Track 1 / Track 2 suites and audit/plotting scripts individually inside the container
+$RUN "python3 reference_paper_benchmarks/abdou2021_demo/scripts/run_track_suite.py --track track1"
+$RUN "python3 reference_paper_benchmarks/abdou2021_demo/scripts/run_track_suite.py --track track2"
+$RUN "python3 reference_paper_benchmarks/abdou2021_demo/scripts/compare_tracks_data.py"
+$RUN "python3 reference_paper_benchmarks/abdou2021_demo/scripts/compare_track1_with_literature.py"
+$RUN "python3 reference_paper_benchmarks/abdou2021_demo/scripts/compare_track_with_literature.py"
+$RUN "python3 reference_paper_benchmarks/abdou2021_demo/scripts/plot_track1_vs_literature.py"
+$RUN "python3 reference_paper_benchmarks/abdou2021_demo/scripts/plot_track2_vs_literature.py"
 ```
