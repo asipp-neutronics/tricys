@@ -152,7 +152,7 @@ TRICYS V2.0 构建了完整的 **三层 V&V 基准体系**（伴随基准套件�
 | **[验证与基准](https://asipp-neutronics.github.io/tricys/zh/benchmarks/overview.html)** | [收敛阶与 SQA](https://asipp-neutronics.github.io/tricys/zh/benchmarks/sqa_traceability.html) · [Layer 1 文献 0D](https://asipp-neutronics.github.io/tricys/zh/benchmarks/abdou_2021_demo.html) · [Layer 2 跨平台](https://asipp-neutronics.github.io/tricys/zh/benchmarks/cross_platform.html) · [Layer 3 多尺度](https://asipp-neutronics.github.io/tricys/zh/benchmarks/cosim_divertor_shimada2024.html) | 文献复现精度核验、跨软件性能对比与质量审计证据 |
 | **[参考与社区](https://asipp-neutronics.github.io/tricys/zh/reference/cli_reference.html)** | [CLI 字典](https://asipp-neutronics.github.io/tricys/zh/reference/cli_reference.html) · [Schema 规约](https://asipp-neutronics.github.io/tricys/zh/reference/schema_2_0_spec.html) · [Python API](https://asipp-neutronics.github.io/tricys/zh/reference/python_api.html) · [物性溯源](https://asipp-neutronics.github.io/tricys/zh/reference/material_properties.html) · [排错手册](https://asipp-neutronics.github.io/tricys/zh/reference/troubleshooting.html) | 参数查询、API 集成、四级自愈排错与学术引用 |
 
-TRICYS 定位为聚变开源生态中的**全厂系统级骨架与协同中枢**，与 **OpenMC / MCNP**（上游三维中子学 $\mathrm{TBR}_A$）、**FESTIM 2.0 / INL TMAP8**（1D–3D 材料输运 PDE）、**DWSIM 9.0.5 / `h2iso`**（低温精馏 MESH/VLE）、**UKAEA BLUEMIRA**（总体概念设计）及 **PathSim / SciPy**（0D 互验基准）形成清晰互补。
+TRICYS 定位为聚变开源生态中的**全厂系统级骨架与协同中枢**，与 **OpenMC / MCNP**（上游三维中子学 $\mathrm{TBR}_A$）、**FESTIM 2.0 / INL TMAP8**（1D–3D 材料输运 PDE）、**DWSIM 9.0.5 / `h2iso`**（低温蒸馏 MESH/VLE）、**UKAEA BLUEMIRA**（总体概念设计）及 **PathSim / SciPy**（0D 互验基准）形成清晰互补。
 
 ---
 

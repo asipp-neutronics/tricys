@@ -30,7 +30,7 @@ TRICYS V2.0 在独立伴随仓库 `tricys_benchmarks` 的 `reference_paper_bench
 | ISS 终值 $I_9(20\ \text{d})$ (g) | `333.5837` | **`333.5471`** | `0.0366 g` | **`0.0110%`** | **`0.00905%`** |
 | TES 终值 $I_2(20\ \text{d})$ (g) | `89.4159` | **`89.4145`** | `0.00147 g` | **`0.00164%`** | **`0.000789%`** |
 | 增殖区终值 $I_1(20\ \text{d})$ (g) | `4.5144` | **`4.5151`** | `0.00078 g` | **`0.0172%`** | **`0.0144%`** |
-| 储存系统谷底最小库存 $I_{\min}$ (g) | `697.3025` | **`697.2807`** | `0.0218 g` | **`0.00312%`** | — |
+| 储存系统谷底最小存量 $I_{\min}$ (g) | `697.3025` | **`697.2807`** | `0.0218 g` | **`0.00312%`** | — |
 | 储存系统自持拐点时间 $t_m$ (days) | `4.390625` | **`4.390625`** | `8.88e-12 d` | **`2.02e-10%`** | — |
 
 ![Meschini 2023 20 天脉冲启动四子系统验证](../assets/images/benchmarks/meschini/Fig01_arc_20day_vs_literature.png)
@@ -49,7 +49,7 @@ TRICYS V2.0 在独立伴随仓库 `tricys_benchmarks` 的 `reference_paper_bench
 | Year-3 储罐终值 $I_{10}(3\ \text{yr})$ | `3928.8492 g` | **`3931.4613 g`** | `2.6121 g` | **`0.0665%`** |
 | Year-3 全厂总存量 $I_{\text{total}}(3\ \text{yr})$ | `4385.3370 g` | **`4387.9492 g`** | `2.6122 g` | **`0.0596%`** |
 
-### 3.2 11 隔室 Year-3 稳态库存对照
+### 3.2 11 隔室 Year-3 稳态存量对照
 
 | 隔室编号与名称 | TRICYS V2.0 (g) | TMAP8 金标 (g) | 相对误差 |
 | :--- | ---: | ---: | ---: |
@@ -61,7 +61,7 @@ TRICYS V2.0 在独立伴随仓库 `tricys_benchmarks` 的 `reference_paper_bench
 | Comp 11: Tritium Separation Membrane (TSM) | `0.0724` | `0.0724` | **`0.0000%`** |
 | Comp 10: Storage（累积积分节点） | `3931.4613` | `3928.8492` | **`0.0665%`** |
 
-![Meschini 2023 3 年演化与子系统稳态库存对标](../assets/images/benchmarks/meschini/Fig02_arc_3yr_evolution_vs_tmap8.png)
+![Meschini 2023 3 年演化与子系统稳态存量对标](../assets/images/benchmarks/meschini/Fig02_arc_3yr_evolution_vs_tmap8.png)
 
 ---
 

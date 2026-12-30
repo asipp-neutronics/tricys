@@ -36,9 +36,9 @@ flowchart TB
 
 | 专题 | 文献与外部求解器 | TRICYS V2.0 协同引擎 | 核心验证结论 | 详细报告 |
 | :--- | :--- | :--- | :--- | :--- |
-| **专题 1：CFETR 低温精馏 ISS** | Wang et al. (*FED* 2022) · `h2iso` (CasADi MESH / PR & SRK) | `parameter_injection` | 定位 `K_eq(298 K)` 偏差使 `ISS-O CD1` 滞留降 `2,719×`；立方 EOS + 非 CMO 压缩总库存偏差至 `-14.0%`（ISS-I）/ `+10.9%–12.5%`（ISS-O）；240 h 6 组分全厂协同仅 **`7.64 s`** | [专题 1: h2iso 参数注入](cosim_h2iso_wang2022.md) |
+| **专题 1：CFETR 低温蒸馏 ISS** | Wang et al. (*FED* 2022) · `h2iso` (CasADi MESH / PR & SRK) | `parameter_injection` | 定位 `K_eq(298 K)` 偏差使 `ISS-O CD1` 滞留降 `2,719×`；立方 EOS + 非 CMO 压缩总存量偏差至 `-14.0%`（ISS-I）/ `+10.9%–12.5%`（ISS-O）；240 h 6 组分全厂协同仅 **`7.64 s`** | [专题 1: h2iso 参数注入](cosim_h2iso_wang2022.md) |
 | **专题 2：ITER 偏滤器多物理场滞留** | Shimada et al. (*FED* 2024) · `TMAP8` / `FESTIM 2.0` (DOLFINx 0.9.0) | `online_step` | 匹配剂量 2D 50 脉冲 FESTIM vs TMAP8 误差仅 **`+0.14%` (W)** / **`-0.05%` (总滞留)** 且省核时 `20.8×`；48 h 960 步全厂锁步协同 `OnlineGlobalAuditor` 最大残差 **`0.0793 g`（0 步越阈）** | [专题 2: FESTIM 在线步进](cosim_divertor_shimada2024.md) |
-| **专题 3：CFEDR 三塔闭环 I-ISS 优化** | Zhang et al. (*IJHE* 2026) · 原生 **`DWSIM 9.0.5`** (`.NET 8`) | `offline_table` | 文献锚定校准模型复现主要 `C1–C4`（OPT 库存 `-3.07%` / 舍入边界 `-1.67%`）；35 点优化查表 `35/35` 全可行；120 h 变工况查表协同累计入口氚质量可行占比 **`98.07%`**（域内 `100%` 可行），代理残差 `<= 3.89e-11 g` | [专题 3: DWSIM 离线查表](cosim_dwsim_zhang2026.md) |
+| **专题 3：CFEDR 三塔闭环 I-ISS 优化** | Zhang et al. (*IJHE* 2026) · 原生 **`DWSIM 9.0.5`** (`.NET 8`) | `offline_table` | 文献锚定校准模型复现主要 `C1–C4`（OPT 存量 `-3.07%` / 舍入边界 `-1.67%`）；35 点优化查表 `35/35` 全可行；120 h 变工况查表协同累计入口氚质量可行占比 **`98.07%`**（域内 `100%` 可行），代理残差 `<= 3.89e-11 g` | [专题 3: DWSIM 离线查表](cosim_dwsim_zhang2026.md) |
 | **在线协同零回滚弹性验证** | 真实 FMI 2.0 FMU 故障注入与稳定界核验 | `online_step` 弹性包装栈 | 多速率 FOH 余步误差 `0.0%`；漏桶稳定界与非负钳位精确守恒；Shadow FMU 崩溃接管状态跳变缩小 **`251.2×`**（同步误差 `2.3e-8 g` vs 无同步 `5.523 g`） | `tricys_benchmarks/multiscale_cosim_benchmarks/resilience_verification/` |
 
 ---

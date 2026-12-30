@@ -1,6 +1,6 @@
-# 专题 1：CFETR 低温精馏 ISS 复现与参数注入协同（Wang 2022 · `h2iso`）
+# 专题 1：CFETR 低温蒸馏 ISS 复现与参数注入协同（Wang 2022 · `h2iso`）
 
-本专题在统一 All-in-One Docker 容器内使用开源低温精馏 MESH 求解器 **`h2iso`**（CasADi / IPOPT）及自包含立方 EOS / 非 CMO 逐级焓衡算基准，复现了 CFETR 内循环四塔 **ISS-I** 与外循环三塔 **ISS-O** 流程，并通过 TRICYS V2.0 原生 **`parameter_injection`** 引擎完成 **240 h（10 天）** 6 组分分子级全厂协同验证（维护于独立伴随仓库 `tricys_benchmarks/multiscale_cosim_benchmarks/topic1_h2iso_wang2022/`）：
+本专题在统一 All-in-One Docker 容器内使用开源低温蒸馏 MESH 求解器 **`h2iso`**（CasADi / IPOPT）及自包含立方 EOS / 非 CMO 逐级焓衡算基准，复现了 CFETR 内循环四塔 **ISS-I** 与外循环三塔 **ISS-O** 流程，并通过 TRICYS V2.0 原生 **`parameter_injection`** 引擎完成 **240 h（10 天）** 6 组分分子级全厂协同验证（维护于独立伴随仓库 `tricys_benchmarks/multiscale_cosim_benchmarks/topic1_h2iso_wang2022/`）：
 
 > Wang, X., Zeng, Q., Shi, W., & Chen, H. (2022). *Hydrogen isotope inventory evaluation of hydrogen isotopes separation system of CFETR using Aspen Plus simulator*. **Fusion Engineering and Design**, 177, 113078. DOI: `10.1016/j.fusengdes.2022.113078`
 
@@ -20,7 +20,7 @@
 
 严格区分两层无级效率拟合（`E = 1.0`, $k_{ij} = 0$）、无填料体积乘数口径（单位：`mol T₂` 当量；论文第 6 节声明经验持液率参数引入约 `10%–15%` 估计不确定度）：
 
-| 系统 / 算例（`E = 1.0`，无填料乘数） | EOS / 焓模型 | `V_N` [m³] | 总库存 [mol] | 相对文献偏差 | 关键分塔指标 |
+| 系统 / 算例（`E = 1.0`，无填料乘数） | EOS / 焓模型 | `V_N` [m³] | 总存量 [mol] | 相对文献偏差 | 关键分塔指标 |
 | :--- | :--- | ---: | ---: | ---: | :--- |
 | **ISS-I 文献参照** | Aspen Plus | — | `26.3239` | — | `CD1=4.865, CD2=1.439, CD3=19.967, CD4=0.053` |
 | ISS-I 理想 VLE 基线（`K_eq` 修正，Souers；`PLXANT` 为 `17.0229 / -35.33%`） | `Souers` / CMO | `2.0e-4` | `16.8884` | `-35.84%` | `CD2=1.475 (+2.5%), CD3=14.266 (-28.6%)` |
@@ -46,7 +46,7 @@
 
 将组件级解算结果通过 `Generic_ISS_Adapters.ISS_I_Adapter` 与 `ISS_O_Adapter` 接入 `example_model.Cycle`，按纯氚进料基准 $\tau_{T,k} = H_{T,k}/\dot{m}_{T,\text{feed},k}$ 注入，在 24 个 10 h 脉冲周期（`240 h`）内对比四组对照实验：
 
-| 工况 | 求解耗时 | `SDS` 最低库存 (g) | `SDS` 240 h 库存 (g) | `I-ISS` 240 h 滞留 (g) | `O-ISS` 240 h 滞留 (g) | `O-ISS` 排气漏氚 (g) |
+| 工况 | 求解耗时 | `SDS` 最低存量 (g) | `SDS` 240 h 存量 (g) | `I-ISS` 240 h 滞留 (g) | `O-ISS` 240 h 滞留 (g) | `O-ISS` 排气漏氚 (g) |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
 | **Case 0 (`0D Lumped`)** | `8.54 s` | `1,136.61` | `1,558.64` | `501.45` | `132.86` | — |
 | **Case 1 (`ParamInject Default`)** | `7.90 s` | `1,084.64` | `1,516.81` | `657.52` | `19.79` | `1.55×10⁻⁵`（WDS 开启即泄露） |
@@ -55,5 +55,5 @@
 
 ![0D 全厂参数注入协同仿真对比](../assets/images/benchmarks/cosim_topic1/Fig05_0d_param_inject_comparison.png)
 
-- **闭环放大与安全边界传导**：`tau = 1.0 h` 的简化近似在 `ISS-I` 约 4 倍内循环中被显著放大，导致 `SDS` 最低库存被额外拉低 **`343–461 g`**；未修正 `K_eq` 会在 `t ≈ 215 h` `WDS` 开启瞬间触发 `O-ISS` 排气漏氚飙升 6 个量级，修正后完全归零。
+- **闭环放大与安全边界传导**：`tau = 1.0 h` 的简化近似在 `ISS-I` 约 4 倍内循环中被显著放大，导致 `SDS` 最低存量被额外拉低 **`343–461 g`**；未修正 `K_eq` 会在 `t ≈ 215 h` `WDS` 开启瞬间触发 `O-ISS` 排气漏氚飙升 6 个量级，修正后完全归零。
 - **高效长周期推演**：全厂 10 天 6 组分分子级协同仅需 **`7.64 s`**，优于纯 0D 集总模型（`8.54 s`）。

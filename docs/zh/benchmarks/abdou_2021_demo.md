@@ -46,7 +46,7 @@ graph LR
 | **Fig 10** | $I_S^0$ vs $\eta_f f_b$（$t_p=1,4,12\text{ h}$） | 24 | `0.329 kg` / `2.37%` | **`0.307 kg` / `2.11%`** | `0.082%` / `0.268%` |
 | **Fig 11** | $I_S^0$ vs 内循环比例 $f_{\text{DIR}}$ | 20 | **`0.260 kg` / `1.63%`** | `0.260 kg` / `1.68%` | `0.057%` / `0.177%` |
 | **Fig 12** | $I_S^0$ vs 储备供氚时长 $t_r$（`0–48 h`） | 30 | `0.484 kg` / `3.80%` | **`0.434 kg` / `3.11%`** | `0.066%` / `0.703%` |
-| **Fig 13** | 储备库存 $I_r$ vs 储备时长 $t_r$（含 $t_r=0$ 零点） | 30 | `0.098 kg` / `7.97%` | `0.098 kg` / `7.97%` | — |
+| **Fig 13** | 储备存量 $I_r$ vs 储备时长 $t_r$（含 $t_r=0$ 零点） | 30 | `0.098 kg` / `7.97%` | `0.098 kg` / `7.97%` | — |
 | **Fig 14** | $\text{TBR}_R$ vs 储备供氚时长 $t_r$（`0–48 h`） | 30 | **`0.0021` / `0.19%`** | `0.0023` / `0.21%` | `0.383%` / `0.608%` |
 | **Fig 15** | $I_S^0$ vs 聚变功率 $P_{\text{fus}}$（`0.1–3 GW`） | 28 | `0.333 kg` / `2.76%` | **`0.332 kg` / `2.66%`** | `0.039%` / `0.155%` |
 
@@ -60,7 +60,7 @@ graph LR
 
 ![跨轨道 TBR 奇偶校验图](../assets/images/benchmarks/abdou/parity_plot_tbr.png)
 
-![跨轨道启动库存 I_S_0 奇偶校验图](../assets/images/benchmarks/abdou/parity_plot_is0.png)
+![跨轨道启动存量 I_S_0 奇偶校验图](../assets/images/benchmarks/abdou/parity_plot_is0.png)
 
 ![Track 1 与 Track 2 需求增殖比 TBR 相对差异分布直方图（均值 0.517%、中位数 0.110%）](../assets/images/benchmarks/abdou/relative_error_distribution.png)
 
@@ -68,7 +68,7 @@ graph LR
 
 ## 4. 逐图复现与误差可视化看板
 
-### 4.1 临界产氚比 $\text{TBR}_R$ 边界（Fig. 04 – Fig. 08, Fig. 14）
+### 4.1 临界氚增殖比 $\text{TBR}_R$ 边界（Fig. 04 – Fig. 08, Fig. 14）
 
 === "Track 2（刚性 ODE 嵌套二分）"
 
@@ -88,7 +88,7 @@ graph LR
     ![Fig 08 Track 1](../assets/images/benchmarks/abdou/Fig08_track1_vs_literature.png)
     ![Fig 14 Track 1](../assets/images/benchmarks/abdou/Fig14_track1_vs_literature.png)
 
-### 4.2 最小启动库存 $I_S^0$ 与应急储备 $I_r$ 标度律（Fig. 10 – Fig. 13, Fig. 15）
+### 4.2 最小启动存量 $I_S^0$ 与应急储备 $I_r$ 标度律（Fig. 10 – Fig. 13, Fig. 15）
 
 === "Track 2（刚性 ODE 嵌套二分）"
 
