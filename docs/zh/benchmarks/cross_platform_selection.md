@@ -36,11 +36,11 @@
 
 ## 3. Layer 2 一键复现入口
 
-在具备伴随子模块 `tricys_benchmarks` 访问权限的环境中，可在统一 All-in-One 容器内复现四方汇总矩阵与工作流脚本：
+在独立伴随仓库 `tricys_benchmarks` 根目录中，可在统一 All-in-One 容器内复现四方汇总矩阵与工作流脚本：
 
 ```bash
 # 重新汇总四方单次 0D 精度与性能矩阵
-python tricys_benchmarks/cross_platform_benchmarks/scripts/build_four_way_summary.py
+python cross_platform_benchmarks/scripts/build_four_way_summary.py
 
 # 查看独立单平台与工作流详细脚本说明
 # - tricys_benchmarks/cross_platform_benchmarks/platform_scipy/README.md

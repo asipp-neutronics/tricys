@@ -121,7 +121,7 @@ Expected reference metrics on `example_model.Cycle`: `peak_inventory = 3000.00 g
 
 ## Verification & Benchmarks
 
-TRICYS V2.0 maintains a **three-layer V&V architecture** (with full companion suites in the private `tricys_benchmarks` submodule and `211` SQA-tracked regression tests across 9 requirements in `test/`):
+TRICYS V2.0 maintains a **three-layer V&V architecture** (with full companion suites in the standalone companion `tricys_benchmarks` repository and `214` SQA-tracked regression tests across 9 requirements in `test/`):
 
 | Layer | Benchmark Suite | Key Verified Outcome |
 | :--- | :--- | :--- |

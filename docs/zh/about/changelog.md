@@ -13,7 +13,7 @@
   - 在线协同组件 modifier 经 OMC 读取或解析失败时输出显式 `WARNING`，不再静默退回 FMU 类默认值；
   - `tricys/analysis/dual_basis.py` 明确并修复解析衰变常数 `lambda_decay` 单位为 `1/h`；
 - **容器底座升级**：All-in-One 镜像升级至 **DWSIM 9.0.5 + .NET 8 Runtime + pythonnet** 并瘦身优化；
-- **三层 V&V 基准体系完整就绪**：伴随子模块升级为 `tricys_benchmarks`（覆盖 Layer 1 DEMO/CFEDR/ARC、Layer 2 四平台单次与工作流对标、Layer 3 三大多尺度协同专题，容器联调 38 项全通过）。
+- **三层 V&V 基准体系完整就绪**：独立伴随基准仓库升级为 `tricys_benchmarks`（覆盖 Layer 1 DEMO/CFEDR/ARC、Layer 2 四平台单次与工作流对标、Layer 3 三大多尺度协同专题，容器联调 38 项全通过）。
 
 ---
 

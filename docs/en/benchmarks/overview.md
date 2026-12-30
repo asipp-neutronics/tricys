@@ -1,6 +1,6 @@
 # Verification & Benchmarks Overview (3-Layer V&V Suite)
 
-TRICYS V2.0 establishes a **three-layer Verification & Benchmarks architecture** spanning 1:1 0D reference-paper reproduction, cross-platform 0D single-run and workflow benchmarking, and 0D–1D/2D/flowsheet multi-scale co-simulation validation, backed by the [V&V Taxonomy & SQA Traceability Matrix](sqa_traceability.md) linking requirements to source code, pytest suites, and CI gates. All benchmark models, archived datasets, and 25 cross-layer automated regression tests are maintained in the companion `tricys_benchmarks` submodule (hosted in a private repository and not distributed with the public main repository).
+TRICYS V2.0 establishes a **three-layer Verification & Benchmarks architecture** spanning 1:1 0D reference-paper reproduction, cross-platform 0D single-run and workflow benchmarking, and 0D–1D/2D/flowsheet multi-scale co-simulation validation, backed by the [V&V Taxonomy & SQA Traceability Matrix](sqa_traceability.md) linking requirements to source code, pytest suites, and CI gates. All benchmark models, archived datasets, and 25 cross-layer automated regression tests are maintained in the standalone companion `tricys_benchmarks` repository (hosted in a private repository and not distributed with the public main repository).
 
 ```mermaid
 flowchart TB
@@ -58,10 +58,10 @@ Where companion submodule access is available, use the cross-platform container 
 
 ```bash
 # Linux / macOS / WSL
-RUN=./tricys_benchmarks/multiscale_cosim_benchmarks/docker/run_in_container.sh
+RUN=./multiscale_cosim_benchmarks/docker/run_in_container.sh
 
 # Cross-layer Layer 2/3 timestep convergence audit
-$RUN "python3 tricys_benchmarks/tests/convergence/run_timestep_convergence.py"
+$RUN "python3 tests/convergence/run_timestep_convergence.py"
 
 # Full 25-test benchmark integrity, boundary-contract, and convergence suite
 pytest -q --disable-warnings -p no:cacheprovider tricys_benchmarks/tests

@@ -1,6 +1,6 @@
 # 专题 1：CFETR 低温精馏 ISS 复现与参数注入协同（Wang 2022 · `h2iso`）
 
-本专题在统一 All-in-One Docker 容器内使用开源低温精馏 MESH 求解器 **`h2iso`**（CasADi / IPOPT）及自包含立方 EOS / 非 CMO 逐级焓衡算基准，复现了 CFETR 内循环四塔 **ISS-I** 与外循环三塔 **ISS-O** 流程，并通过 TRICYS V2.0 原生 **`parameter_injection`** 引擎完成 **240 h（10 天）** 6 组分分子级全厂协同验证（维护于伴随子模块 `tricys_benchmarks/multiscale_cosim_benchmarks/topic1_h2iso_wang2022/`）：
+本专题在统一 All-in-One Docker 容器内使用开源低温精馏 MESH 求解器 **`h2iso`**（CasADi / IPOPT）及自包含立方 EOS / 非 CMO 逐级焓衡算基准，复现了 CFETR 内循环四塔 **ISS-I** 与外循环三塔 **ISS-O** 流程，并通过 TRICYS V2.0 原生 **`parameter_injection`** 引擎完成 **240 h（10 天）** 6 组分分子级全厂协同验证（维护于独立伴随仓库 `tricys_benchmarks/multiscale_cosim_benchmarks/topic1_h2iso_wang2022/`）：
 
 > Wang, X., Zeng, Q., Shi, W., & Chen, H. (2022). *Hydrogen isotope inventory evaluation of hydrogen isotopes separation system of CFETR using Aspen Plus simulator*. **Fusion Engineering and Design**, 177, 113078. DOI: `10.1016/j.fusengdes.2022.113078`
 

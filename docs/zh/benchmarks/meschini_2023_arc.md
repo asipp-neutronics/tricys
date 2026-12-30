@@ -1,6 +1,6 @@
 # Meschini2023_ARC 液态 FLiBe 包层基准验证报告
 
-TRICYS V2.0 在伴随子模块 `tricys_benchmarks`（托管于私有仓库，不随公开主仓分发）的 `reference_paper_benchmarks/meschini2023_arc/` 目录中，构建了 **ARC 级紧凑高场聚变堆 11 隔室纯 Modelica 模型**（`models/Meschini2023.mo`，`Meschini2023.Cycle`），面向液态 FLiBe 包层、氚分离膜（TSM）与直通内循环（DIR）拓扑开展三层证据链验证：
+TRICYS V2.0 在独立伴随仓库 `tricys_benchmarks`的 `reference_paper_benchmarks/meschini2023_arc/` 目录中，构建了 **ARC 级紧凑高场聚变堆 11 隔室纯 Modelica 模型**（`models/Meschini2023.mo`，`Meschini2023.Cycle`），面向液态 FLiBe 包层、氚分离膜（TSM）与直通内循环（DIR）拓扑开展三层证据链验证：
 
 > Meschini, S., Ferry, S. E., Delaporte-Mathurin, R., & Whyte, D. G. (2023). *Modeling and analysis of the tritium fuel cycle for ARC- and STEP-class D-T fusion power plants*. **Nuclear Fusion**, 63(12), 126005. DOI: `10.1088/1741-4326/acf3fc`
 
@@ -86,6 +86,6 @@ TRICYS V2.0 在伴随子模块 `tricys_benchmarks`（托管于私有仓库，不
 ## 5. 一键复现命令
 
 ```bash
-RUN=./tricys_benchmarks/multiscale_cosim_benchmarks/docker/run_in_container.sh
-$RUN "python3 tricys_benchmarks/reference_paper_benchmarks/meschini2023_arc/scripts/run_all_vv.py --mode full"
+RUN=./multiscale_cosim_benchmarks/docker/run_in_container.sh
+$RUN "python3 reference_paper_benchmarks/meschini2023_arc/scripts/run_all_vv.py --mode full"
 ```

@@ -36,11 +36,11 @@ Synthesizing all evidence from [Layer 2.1: Four-Way Single-Run 0D Matrix](cross_
 
 ## 3. Layer 2 Reproduction Entry Points
 
-Where companion `tricys_benchmarks` submodule access is available, regenerate the four-way summary matrix and inspect individual platform/workflow runners:
+Using the standalone companion `tricys_benchmarks` repository, regenerate the four-way summary matrix and inspect individual platform/workflow runners:
 
 ```bash
 # Rebuild the four-way single-run 0D accuracy and performance summary
-python tricys_benchmarks/cross_platform_benchmarks/scripts/build_four_way_summary.py
+python cross_platform_benchmarks/scripts/build_four_way_summary.py
 
 # Individual platform and workflow benchmark documentation:
 # - tricys_benchmarks/cross_platform_benchmarks/platform_scipy/README.md

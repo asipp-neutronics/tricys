@@ -1,6 +1,6 @@
 # Meschini2023_ARC Liquid FLiBe Blanket Benchmark Report
 
-Under `reference_paper_benchmarks/meschini2023_arc/` in the companion `tricys_benchmarks` submodule (maintained in a private repository and not distributed with the public repository), TRICYS V2.0 implements the **11-compartment ARC-class compact fusion plant model** (`models/Meschini2023.mo`, `Meschini2023.Cycle`) featuring a liquid FLiBe breeding blanket, Tritium Separation Membrane (TSM), and Direct Internal Recycling (DIR):
+Under `reference_paper_benchmarks/meschini2023_arc/` in the standalone companion `tricys_benchmarks` repository (maintained in a private repository and not distributed with the public repository), TRICYS V2.0 implements the **11-compartment ARC-class compact fusion plant model** (`models/Meschini2023.mo`, `Meschini2023.Cycle`) featuring a liquid FLiBe breeding blanket, Tritium Separation Membrane (TSM), and Direct Internal Recycling (DIR):
 
 > Meschini, S., Ferry, S. E., Delaporte-Mathurin, R., & Whyte, D. G. (2023). *Modeling and analysis of the tritium fuel cycle for ARC- and STEP-class D-T fusion power plants*. **Nuclear Fusion**, 63(12), 126005. DOI: `10.1088/1741-4326/acf3fc`
 
@@ -86,6 +86,6 @@ Executed via native `task.type: "sweep"` (`parallel: true`, 4 workers, compile-o
 ## 5. Reproduction Command
 
 ```bash
-RUN=./tricys_benchmarks/multiscale_cosim_benchmarks/docker/run_in_container.sh
-$RUN "python3 tricys_benchmarks/reference_paper_benchmarks/meschini2023_arc/scripts/run_all_vv.py --mode full"
+RUN=./multiscale_cosim_benchmarks/docker/run_in_container.sh
+$RUN "python3 reference_paper_benchmarks/meschini2023_arc/scripts/run_all_vv.py --mode full"
 ```

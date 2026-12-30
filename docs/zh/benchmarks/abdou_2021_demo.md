@@ -1,6 +1,6 @@
 # Abdou2021_DEMO 理论基准验证报告
 
-TRICYS V2.0 将聚变燃料自持理论验证与确认（V&V）基准归口维护于伴随子模块 `tricys_benchmarks`（托管于私有仓库，不随公开主仓分发）的 `reference_paper_benchmarks/abdou2021_demo/` 目录，全面复现 DEMO 12 隔室聚变氚燃料循环里程碑文献的全部 11 幅关键图表（**292 个离散计算真值点**）：
+TRICYS V2.0 将聚变燃料自持理论验证与确认（V&V）基准归口维护于独立伴随仓库 `tricys_benchmarks`的 `reference_paper_benchmarks/abdou2021_demo/` 目录，全面复现 DEMO 12 隔室聚变氚燃料循环里程碑文献的全部 11 幅关键图表（**292 个离散计算真值点**）：
 
 > Abdou, M. A., Riva, M., Ying, A., Day, C., Loarte, A., Baylor, L. R., Humrickhouse, P., Fuerst, T. F., & Cho, S. (2021). *Physics and technology considerations for the deuterium–tritium fuel cycle and conditions for tritium fuel self-sufficiency*. **Nuclear Fusion**, 61(1), 013001. DOI: `10.1088/1741-4326/abbf35`
 
@@ -112,15 +112,15 @@ graph LR
 
 ```bash
 # 一键容器复现（推荐：统一 All-in-One Docker 封装）
-RUN=./tricys_benchmarks/multiscale_cosim_benchmarks/docker/run_in_container.sh
-$RUN "python3 tricys_benchmarks/reference_paper_benchmarks/abdou2021_demo/scripts/run_all_vv.py"
+RUN=./multiscale_cosim_benchmarks/docker/run_in_container.sh
+$RUN "python3 reference_paper_benchmarks/abdou2021_demo/scripts/run_all_vv.py"
 
 # 或分步运行 Track 1 / Track 2 与审计绘图脚本
-python tricys_benchmarks/reference_paper_benchmarks/abdou2021_demo/scripts/run_track_suite.py --track track1
-python tricys_benchmarks/reference_paper_benchmarks/abdou2021_demo/scripts/run_track_suite.py --track track2
-python tricys_benchmarks/reference_paper_benchmarks/abdou2021_demo/scripts/compare_tracks_data.py
-python tricys_benchmarks/reference_paper_benchmarks/abdou2021_demo/scripts/compare_track1_with_literature.py
-python tricys_benchmarks/reference_paper_benchmarks/abdou2021_demo/scripts/compare_track_with_literature.py
-python tricys_benchmarks/reference_paper_benchmarks/abdou2021_demo/scripts/plot_track1_vs_literature.py
-python tricys_benchmarks/reference_paper_benchmarks/abdou2021_demo/scripts/plot_track2_vs_literature.py
+python reference_paper_benchmarks/abdou2021_demo/scripts/run_track_suite.py --track track1
+python reference_paper_benchmarks/abdou2021_demo/scripts/run_track_suite.py --track track2
+python reference_paper_benchmarks/abdou2021_demo/scripts/compare_tracks_data.py
+python reference_paper_benchmarks/abdou2021_demo/scripts/compare_track1_with_literature.py
+python reference_paper_benchmarks/abdou2021_demo/scripts/compare_track_with_literature.py
+python reference_paper_benchmarks/abdou2021_demo/scripts/plot_track1_vs_literature.py
+python reference_paper_benchmarks/abdou2021_demo/scripts/plot_track2_vs_literature.py
 ```

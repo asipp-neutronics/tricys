@@ -58,7 +58,7 @@ $$\frac{\mathrm{d}I}{\mathrm{d}t} = S - \left(\frac{1}{\tau} + \lambda_{\text{T}
 ## 4. 一键复现命令
 
 ```bash
-RUN=./tricys_benchmarks/multiscale_cosim_benchmarks/docker/run_in_container.sh
-$RUN "python3 tricys_benchmarks/tests/convergence/run_timestep_convergence.py"
-pytest -q --disable-warnings -p no:cacheprovider tricys_benchmarks/tests/test_convergence_and_boundaries.py
+RUN=./multiscale_cosim_benchmarks/docker/run_in_container.sh
+$RUN "python3 tests/convergence/run_timestep_convergence.py"
+pytest -q --disable-warnings -p no:cacheprovider tests/test_convergence_and_boundaries.py
 ```

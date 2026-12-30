@@ -6,9 +6,9 @@ TRICYS V2.0 的全厂工程级氚燃料循环建模与跨尺度多物理场协�
 
 ---
 
-## 1. 伴随子模块综合验证结论（`tricys_benchmarks/reference_paper_benchmarks/jin2026_cfedr/`）
+## 1. 独立伴随仓库综合验证结论（`tricys_benchmarks/reference_paper_benchmarks/jin2026_cfedr/`）
 
-在伴随子模块 `tricys_benchmarks`（托管于私有仓库，不随公开主仓分发）的 `reference_paper_benchmarks/jin2026_cfedr/` 目录下，托管了严格对齐 Jin et al. (2026) Fig. 1 与 Tables 1–3 的 **18 节点**纯 Modelica 模型（`models/JIN2026.mo`，`CFEDR.Cycle`）及 **10 份独立 Schema 2.0 配置文件**，通过原生 `python -m tricys run` 完整复现了论文 **Table 4 与全部 12 幅主体仿真图表（Fig. 2–Fig. 13）**：
+在独立伴随仓库 `tricys_benchmarks`的 `reference_paper_benchmarks/jin2026_cfedr/` 目录下，托管了严格对齐 Jin et al. (2026) Fig. 1 与 Tables 1–3 的 **18 节点**纯 Modelica 模型（`models/JIN2026.mo`，`CFEDR.Cycle`）及 **10 份独立 Schema 2.0 配置文件**，通过原生 `python -m tricys run` 完整复现了论文 **Table 4 与全部 12 幅主体仿真图表（Fig. 2–Fig. 13）**：
 
 - **全厂质量守恒与模型体检**：`tricys model review` 零异常通过（`status = PASS, findings = 0`，19 个存量观测量、128 个参数）；400 天基准瞬态全周期 18 节点全厂质量守恒残差峰值仅为 **`2.489e-07 g`**（末态 `2.481e-07 g`）。
 - **27 项定量基准对标精度**（`data/jin2026_vs_literature_comparison.csv`）：
@@ -80,10 +80,10 @@ TRICYS V2.0 的全厂工程级氚燃料循环建模与跨尺度多物理场协�
 
 ```bash
 # 1. 模型静态体检 + 10 份 Schema 2.0 复现配置校验与编译
-python tricys_benchmarks/reference_paper_benchmarks/jin2026_cfedr/scripts/run_all_vv.py --mode validate
+python reference_paper_benchmarks/jin2026_cfedr/scripts/run_all_vv.py --mode validate
 
 # 2. 一键执行全套 1:1 文献图表复现（批量仿真 + 误差比对 + 生成 12 张 300 DPI 图片）
-python tricys_benchmarks/reference_paper_benchmarks/jin2026_cfedr/scripts/run_all_vv.py --mode figures
+python reference_paper_benchmarks/jin2026_cfedr/scripts/run_all_vv.py --mode figures
 ```
 
 基于 CFEDR 燃料循环拓扑的多物理场跨尺度协同验证（含低温精馏 `I-ISS` 与偏滤器微观有限元滞留耦合）已独立沉淀于 Layer 3 协同基准：

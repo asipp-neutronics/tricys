@@ -13,7 +13,7 @@ This page summarizes fixes, breaking/behavioral changes, upgrade notes, and vali
   - Online co-simulation component modifier OMC read/parse failures emit explicit `WARNING` logs rather than silently reverting to FMU defaults;
   - Clarified and verified `lambda_decay` units (`1/h`) in `tricys/analysis/dual_basis.py`.
 - **Container Runtime Upgrade**: Slimmed All-in-One Docker image upgraded to **DWSIM 9.0.5 + .NET 8 Runtime + pythonnet**.
-- **3-Layer V&V Suite Complete**: Companion `tricys_benchmarks` submodule expanded to Layer 1 (DEMO / CFEDR / ARC), Layer 2 (4-way cross-platform & workflow benchmarks), and Layer 3 (h2iso / FESTIM / DWSIM co-sim), with 38/38 containerized regression tests passing.
+- **3-Layer V&V Suite Complete**: Standalone companion `tricys_benchmarks` repository expanded to Layer 1 (DEMO / CFEDR / ARC), Layer 2 (4-way cross-platform & workflow benchmarks), and Layer 3 (h2iso / FESTIM / DWSIM co-sim), with 38/38 containerized regression tests passing.
 
 ---
 

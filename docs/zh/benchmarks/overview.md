@@ -1,6 +1,6 @@
 # 验证与基准体系总览（三层 V&V 架构）
 
-TRICYS V2.0 构建了覆盖**权威文献 0D 1:1 复现**、**跨程序平台 0D 单次与工作流对标**以及**0D–1D/2D/化工流程全厂多尺度协同仿真**的**三层验证与基准（Verification & Benchmarks）体系**，并配套 [V&V 分层规范与 SQA 需求可追溯矩阵](sqa_traceability.md) 实现从工程需求到源码、回归测试与 CI 门禁的全链路追溯。完整基准代码、模型、归档数据与 25 项跨层自动化回归测试维护于伴随子模块 `tricys_benchmarks`（托管于私有仓库，不随公开主仓分发）。
+TRICYS V2.0 构建了覆盖**权威文献 0D 1:1 复现**、**跨程序平台 0D 单次与工作流对标**以及**0D–1D/2D/化工流程全厂多尺度协同仿真**的**三层验证与基准（Verification & Benchmarks）体系**，并配套 [V&V 分层规范与 SQA 需求可追溯矩阵](sqa_traceability.md) 实现从工程需求到源码、回归测试与 CI 门禁的全链路追溯。完整基准代码、模型、归档数据与 25 项跨层自动化回归测试维护于独立伴随仓库 `tricys_benchmarks`。
 
 ```mermaid
 flowchart TB
@@ -58,10 +58,10 @@ TRICYS V2.0 基准报告严格遵守四项透明验收原则：
 
 ```bash
 # Linux / macOS / WSL
-RUN=./tricys_benchmarks/multiscale_cosim_benchmarks/docker/run_in_container.sh
+RUN=./multiscale_cosim_benchmarks/docker/run_in_container.sh
 
 # 跨 Layer 2/3 统一时间步收敛检验
-$RUN "python3 tricys_benchmarks/tests/convergence/run_timestep_convergence.py"
+$RUN "python3 tests/convergence/run_timestep_convergence.py"
 
 # 全仓库 25 项基准完整性、边界合同与收敛回归测试
 pytest -q --disable-warnings -p no:cacheprovider tricys_benchmarks/tests
