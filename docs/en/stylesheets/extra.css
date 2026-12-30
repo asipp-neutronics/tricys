@@ -1,0 +1,180 @@
+/* TRICYS V2.0 Documentation — Custom Polish & Mobile Responsiveness */
+
+/* Hero Banner & Landing Layout */
+.tricys-hero {
+  text-align: center;
+  margin-bottom: 1.75rem;
+}
+
+.tricys-hero h1 {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 0.6rem 0 0.75rem 0;
+}
+
+/* Remove permalink offset so hero title stays truly centered */
+.tricys-hero h1 .headerlink {
+  display: none;
+}
+
+.tricys-hero img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.75rem;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.10);
+  margin-bottom: 1rem;
+}
+
+[data-md-color-scheme="slate"] .tricys-hero img {
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.40);
+}
+
+.tricys-hero-lead {
+  font-size: 1.02rem;
+  line-height: 1.7;
+  max-width: 52rem;
+  margin: 0 auto 1.35rem auto;
+  color: var(--md-default-fg-color--light);
+  text-wrap: balance;
+}
+
+/* CTA button group (MkDocs wraps inline links inside <p>) */
+.tricys-cta {
+  margin-bottom: 1.5rem;
+}
+
+.tricys-cta > p {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.tricys-cta .md-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+/* Scientific Figures & Platform Screenshots */
+.md-typeset img:not(.twemoji):not([src*="tricys_v2_banner"]) {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.45rem;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  padding: 0.15rem;
+  background: var(--md-default-bg-color);
+}
+
+/* Subtle Card Hover Elevation */
+.md-typeset .grid.cards > ul > li {
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.md-typeset .grid.cards > ul > li:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+}
+
+/* Cleaner Tables & Responsive Overflow Protection */
+.md-typeset table:not([class]) {
+  font-size: 0.82rem;
+}
+
+.md-typeset .mermaid {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+mjx-container[display="true"] {
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  padding: 0.25rem 0;
+}
+
+/* Mobile & Narrow Viewport Optimizations (<= 719px) */
+@media screen and (max-width: 44.9375em) {
+  .md-content__inner {
+    padding-top: 0.6rem;
+  }
+
+  .tricys-hero {
+    margin-bottom: 1.25rem;
+  }
+
+  .tricys-hero img {
+    border-radius: 0.55rem;
+    margin-bottom: 0.75rem;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.10);
+  }
+
+  .tricys-hero h1 {
+    font-size: 1.65rem;
+    margin: 0.35rem 0 0.6rem 0;
+  }
+
+  .tricys-hero-lead {
+    font-size: 0.92rem;
+    line-height: 1.65;
+    margin-bottom: 1.1rem;
+    padding: 0 0.15rem;
+  }
+
+  /* Primary CTA full-width on top + 2 balanced secondary buttons below */
+  .tricys-cta > p {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+    width: 100%;
+  }
+
+  .tricys-cta .md-button {
+    width: 100%;
+    padding: 0.55rem 0.65rem;
+    font-size: 0.84rem;
+    white-space: nowrap;
+  }
+
+  .tricys-cta .md-button--primary {
+    grid-column: 1 / -1;
+    padding: 0.65rem 0.9rem;
+    font-size: 0.9rem;
+  }
+
+  /* Tighter card spacing on mobile */
+  .md-typeset .grid.cards > ul {
+    gap: 0.65rem;
+  }
+
+  .md-typeset .grid.cards > ul > li {
+    padding: 0.85rem 0.9rem;
+  }
+
+  /* Touch-friendly horizontal scroll for wide tables */
+  .md-typeset__scrollwrap {
+    margin-left: -0.25rem;
+    margin-right: -0.25rem;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .md-typeset table:not([class]) {
+    font-size: 0.78rem;
+  }
+
+  .md-typeset table:not([class]) th,
+  .md-typeset table:not([class]) td {
+    padding: 0.45rem 0.6rem;
+  }
+}
+
+/* Ultra-narrow screens (<= 360px): stack CTA buttons cleanly */
+@media screen and (max-width: 22.5em) {
+  .tricys-cta > p {
+    grid-template-columns: 1fr;
+  }
+}

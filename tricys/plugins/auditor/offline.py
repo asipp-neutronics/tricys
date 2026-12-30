@@ -20,6 +20,9 @@ class AuditorConfig:
     cumulative_leak_patterns: list[str] = field(default_factory=list)
     cumulative_burn_patterns: list[str] = field(default_factory=list)
     cumulative_decay_patterns: list[str] = field(default_factory=list)
+    exclude_patterns: list[str] = field(default_factory=list)
+    time_unit: str = "s"
+    rate_time_unit: str = "s"
 
 
 def parse_auditor_config(config_dict: dict[str, Any]) -> AuditorConfig:
@@ -28,6 +31,19 @@ def parse_auditor_config(config_dict: dict[str, Any]) -> AuditorConfig:
         return AuditorConfig()
 
     patterns_data = auditor_data.get("patterns", {})
+    exclude_list = list(auditor_data.get("exclude_patterns", []))
+    if isinstance(patterns_data, dict) and patterns_data.get("exclude"):
+        exclude_list.extend(list(patterns_data.get("exclude", [])))
+
+    # Align default time_unit / rate_time_unit with scenario/simulation time_base when omitted
+    tb = (config_dict.get("scenario", {}) or {}).get("time_base") or (
+        config_dict.get("simulation", {}) or {}
+    ).get("time_base")
+    default_unit = (
+        "h" if str(tb or "").strip().lower() in ("h", "hr", "hour", "hours") else "s"
+    )
+    raw_time_u = auditor_data.get("time_unit")
+    raw_rate_u = auditor_data.get("rate_time_unit")
 
     return AuditorConfig(
         enabled=bool(auditor_data.get("enabled", False)),
@@ -42,6 +58,9 @@ def parse_auditor_config(config_dict: dict[str, Any]) -> AuditorConfig:
         cumulative_leak_patterns=list(patterns_data.get("cumulative_leak", [])),
         cumulative_burn_patterns=list(patterns_data.get("cumulative_burn", [])),
         cumulative_decay_patterns=list(patterns_data.get("cumulative_decay", [])),
+        exclude_patterns=exclude_list,
+        time_unit=str(raw_time_u if raw_time_u else default_unit).strip().lower(),
+        rate_time_unit=str(raw_rate_u if raw_rate_u else default_unit).strip().lower(),
     )
 
 
@@ -62,58 +81,26 @@ def audit_dataframe_mass_balance(df: pd.DataFrame, config: AuditorConfig) -> dic
 
     columns = df.columns.tolist()
 
-    # 1. Discovery Phase
-    inv_cols = [
-        c for c in columns for p in config.inventory_patterns if fnmatch.fnmatch(c, p)
-    ]
-    src_cols = [
-        c for c in columns for p in config.source_patterns if fnmatch.fnmatch(c, p)
-    ]
-    leak_cols = [
-        c for c in columns for p in config.leak_patterns if fnmatch.fnmatch(c, p)
-    ]
-    burn_cols = [
-        c for c in columns for p in config.burn_patterns if fnmatch.fnmatch(c, p)
-    ]
-    decay_cols = [
-        c for c in columns for p in config.decay_patterns if fnmatch.fnmatch(c, p)
-    ]
+    # 1. Discovery Phase (applying optional exclude_patterns)
+    def _match_cols(patterns: list[str]) -> list[str]:
+        matched = [
+            c
+            for c in columns
+            if any(fnmatch.fnmatch(c, p) for p in patterns)
+            and not any(fnmatch.fnmatch(c, ex) for ex in config.exclude_patterns)
+        ]
+        return sorted(set(matched))
 
-    cum_src_cols = [
-        c
-        for c in columns
-        for p in config.cumulative_source_patterns
-        if fnmatch.fnmatch(c, p)
-    ]
-    cum_leak_cols = [
-        c
-        for c in columns
-        for p in config.cumulative_leak_patterns
-        if fnmatch.fnmatch(c, p)
-    ]
-    cum_burn_cols = [
-        c
-        for c in columns
-        for p in config.cumulative_burn_patterns
-        if fnmatch.fnmatch(c, p)
-    ]
-    cum_decay_cols = [
-        c
-        for c in columns
-        for p in config.cumulative_decay_patterns
-        if fnmatch.fnmatch(c, p)
-    ]
+    inv_cols = _match_cols(config.inventory_patterns)
+    src_cols = _match_cols(config.source_patterns)
+    leak_cols = _match_cols(config.leak_patterns)
+    burn_cols = _match_cols(config.burn_patterns)
+    decay_cols = _match_cols(config.decay_patterns)
 
-    # Remove duplicates
-    inv_cols = sorted(list(set(inv_cols)))
-    src_cols = sorted(list(set(src_cols)))
-    leak_cols = sorted(list(set(leak_cols)))
-    burn_cols = sorted(list(set(burn_cols)))
-    decay_cols = sorted(list(set(decay_cols)))
-    cum_src_cols = sorted(list(set(cum_src_cols)))
-    cum_leak_cols = sorted(list(set(cum_leak_cols)))
-    cum_burn_cols = sorted(list(set(cum_burn_cols)))
-    cum_decay_cols = sorted(list(set(cum_decay_cols)))
+    cum_src_cols = _match_cols(config.cumulative_source_patterns)
+    cum_leak_cols = _match_cols(config.cumulative_leak_patterns)
+    cum_burn_cols = _match_cols(config.cumulative_burn_patterns)
+    cum_decay_cols = _match_cols(config.cumulative_decay_patterns)
 
     if not inv_cols and not src_cols and not cum_src_cols:
         return {
@@ -143,21 +130,41 @@ def audit_dataframe_mass_balance(df: pd.DataFrame, config: AuditorConfig) -> dic
 
     _trapz = getattr(np, "trapezoid", getattr(np, "trapz", None))
 
+    # Align integration time axis with rate denominator (e.g. time in 's' and rates in 'g/h' => / 3600)
+    time_u = config.time_unit
+    rate_u = config.rate_time_unit
+    if time_u in ("s", "sec", "second", "seconds") and rate_u in (
+        "h",
+        "hr",
+        "hour",
+        "hours",
+    ):
+        rate_scale = 1.0 / 3600.0
+    elif time_u in ("h", "hr", "hour", "hours") and rate_u in (
+        "s",
+        "sec",
+        "second",
+        "seconds",
+    ):
+        rate_scale = 3600.0
+    else:
+        rate_scale = 1.0
+
     if src_cols:
         src_rates = df[src_cols].sum(axis=1).values
-        cumulative_sources = float(_trapz(src_rates, times))
+        cumulative_sources = float(_trapz(src_rates, times) * rate_scale)
 
     if leak_cols:
         leak_rates = df[leak_cols].sum(axis=1).values
-        cumulative_leak = float(_trapz(leak_rates, times))
+        cumulative_leak = float(_trapz(leak_rates, times) * rate_scale)
 
     if burn_cols:
         burn_rates = df[burn_cols].sum(axis=1).values
-        cumulative_burn = float(_trapz(burn_rates, times))
+        cumulative_burn = float(_trapz(burn_rates, times) * rate_scale)
 
     if decay_cols:
         decay_rates = df[decay_cols].sum(axis=1).values
-        cumulative_decay = float(_trapz(decay_rates, times))
+        cumulative_decay = float(_trapz(decay_rates, times) * rate_scale)
 
     if cum_src_cols:
         cumulative_sources += float(df[cum_src_cols].sum(axis=1).values[-1])

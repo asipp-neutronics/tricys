@@ -17,7 +17,7 @@ TRICYS 统一容器（基于 `dolfinx/dolfinx:v0.9.0` 深度定制）将以下�
    - **OpenModelica 1.27.1 + OMSimulator + OMPython**：全厂 DAE 宏观动态求解、FMI 2.0 / SSP 导入导出；
    - **固化 Modelica 标准库 (MSL 4.1.0, 4.0.0, 3.2.3)**：内置自愈镜像，无需联网实时拉取库；
    - **FESTIM 2.0 + DOLFINx 0.9.0 + PETSc + SLEPc**：部件级有限元氢/氚多维扩散、滞留与热传导；
-   - **DWSIM 8.8.4 (.NET / pythonnet)**：无头独立化工厂区流程模拟器，支持物性计算与化学平衡；
+   - **DWSIM 9.0.5 (.NET / pythonnet)**：无头独立化工厂区流程模拟器，支持物性计算与化学平衡；
    - **CasADi >= 3.6 + h2iso**：深冷氢同位素多塔精馏 MESH 严密非线性撕裂流方程求解器；
    - **FMPy >= 0.3.26**：多速率联合仿真与 FMU 调度。
 2. **现代全栈 Web 与数字孪生服务 (Fullstack Web & Digital Twin Services)**：
@@ -46,7 +46,7 @@ TRICYS 容器开发遵循**“宿主机编码、容器内求解、全实时同�
 │ 统一容器 tricys_allinone (/workspace/tricys)                                 │
 │ - OpenModelica 1.27.1 / OMSimulator / MSL 4.1.0                             │
 │ - FESTIM 2.0 / DOLFINx 0.9.0 (/dolfinx-env)                                 │
-│ - DWSIM 8.8.4 (/opt/dwsim) / pythonnet 3.0.3                                │
+│ - DWSIM 9.0.5 (/opt/dwsim) / pythonnet 3.0.3                                │
 │ - h2iso (/workspace/h2iso)                                                  │
 │ - Nginx (80) + FastAPI (8000) + Dash (8050) + GoView (3020)                 │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -95,7 +95,6 @@ TRICYS 容器开发遵循**“宿主机编码、容器内求解、全实时同�
 ```bash
 git clone https://github.com/asipp-neutronics/tricys.git
 cd tricys
-git checkout V2.0
 ```
 
 ### 2.2 步骤 2：启动一站式 Docker 容器
@@ -373,7 +372,7 @@ TRICYS 容器已预置四大物理求解环境。下述工作流指导开发者�
 
 ---
 
-### 4.3 DWSIM 8.8.4 (.NET / pythonnet)
+### 4.3 DWSIM 9.0.5 (.NET / pythonnet)
 
 - **定位**：化学工艺流股模拟、同位素分离稳态热力学物性与吸收解吸床流程模拟。
 - **环境路径**：位于 `/opt/dwsim`。`dwsim_iss_handler.py` 采用双模自愈设计：优先通过 `clr` 加载 DWSIM Automation3 流程图；在无头 Linux/非 Mono 环境下，自动平滑切入内置的高精度三塔深冷精馏代理解析内核。

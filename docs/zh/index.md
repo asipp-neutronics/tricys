@@ -4,39 +4,141 @@ hide:
   - toc
 ---
 
-# TRICYS: 氚燃料循环集成仿真平台
+<div class="tricys-hero" markdown>
 
-欢迎使用 **TRICYS** (**TR**itium **I**ntegrated **CY**cle **S**imulation) 氚燃料循环集成仿真平台。TRICYS 是一个开源、模块化、多尺度的聚变堆氚燃料循环仿真器，旨在提供基于物理的动态闭环分析，并严格遵守全厂范围的质量守恒原则。
+![TRICYS V2.0 Banner](assets/images/tricys_v2_banner.png)
 
-我们的目标是为研究人员和工程师提供一个灵活且强大的平台，用于探索各种氚管理策略、优化系统设计，并深入理解聚变反应堆环境中氚的流动与库存动态。
+# TRICYS V2.0
 
-我们欢迎社区贡献！无论您是聚变科学家、软件工程师，还是对开源项目充满热情的爱好者，都有多种方式参与 TRICYS 的发展。
+<p class="tricys-hero-lead">
+面向聚变堆全厂氚燃料循环的开源、模块化、多尺度集成仿真平台。以 <strong>Python 3.10+</strong> 与 <strong>OpenModelica 1.27+</strong> 为全厂系统底座，与 <strong>FESTIM 2.0</strong>、<strong>DWSIM 9.0.5</strong>、<strong><code>h2iso</code></strong> 等专业求解器协同，打通从动态自持设计到全厂质量守恒审计的闭环。
+</p>
 
-[快速开始](guides/quickstart.md){ .md-button .md-button--primary }
-[报告问题](https://github.com/asipp-neutronics/tricys/issues){ .md-button  }
-[氚燃料循环0维系统示例模型](guides/models/cycle.md){ .md-button }
+<div class="tricys-cta" markdown>
+[:material-rocket-launch: 5 分钟上手](tutorials/quickstart.md){ .md-button .md-button--primary }
+[:material-scale-balance: 领域对比与定位](theory/ecosystem_and_positioning.md){ .md-button }
+[:material-check-decagram-outline: 三层 V&V 基准](benchmarks/overview.md){ .md-button }
+</div>
 
+</div>
 
 ---
 
+## 按角色快速进入
+
 <div class="grid cards" markdown>
 
-<div class="card" markdown>
-<h3 style="text-align: center;"> 📚 TRICYS 能做什么？</h3>
-* **[参数扫描与并发](guides/tricys_basic/parameter_sweep.md)**：系统地研究多个参数对系统性能的影响，支持并发运行和大规模批量仿真。
-* **[子模块协同仿真](guides/tricys_basic/co_simulation_module.md)**：支持与外部工具（如 Aspen Plus）进行数据交换完成子模块系统集成。
-* **[自动化报告生成](explanation/tricys_analysis/analysis_report.md)**：自动生成标准化的 Markdown 分析报告，包含图表、统计数据和可视化结果。
-* **[参数敏感性分析](guides/tricys_analysis/index.md)**：支持系统参数的自定义敏感性分析，并集成SALib（Sensitivity Analysis Library in Python）库量化参数对输出的影响。
+-   :material-chart-bell-curve-cumulative:{ .lg .middle } **工程分析人员（Reactor Analyst）**
+
+    ---
+
+    无需修改源码，仅通过声明式 Schema 2.0 YAML 开展全厂参数扫描、FOC 脉冲调度、Sobol 灵敏度与 $(I_S^{0*}, \text{TBR}_R)$ 逆向优化。
+
+    [:octicons-arrow-right-24: 5 分钟最小算例](tutorials/quickstart.md) · [任务选型决策树](guides/index.md) · [Schema 2.0 规约](reference/schema_2_0_spec.md)
+
+-   :material-molecule:{ .lg .middle } **物理与多尺度研究人员（Physics Researcher）**
+
+    ---
+
+    审阅 1:1 对应的控制方程、单位与物性溯源表，或将 **FESTIM 2.0 / TMAP8 / DWSIM / `h2iso` / OpenMC** 耦合接入全厂闭环。
+
+    [:octicons-arrow-right-24: 动力学与求解理论](theory/fuel_cycle_modeling.md) · [物性溯源库](reference/material_properties.md) · [三层 V&V 与 SQA](benchmarks/overview.md)
+
+-   :material-code-braces:{ .lg .middle } **核心与插件开发者（Developer & Agent）**
+
+    ---
+
+    基于三阶段微内核与物理语义总线扩展自定义子系统、后处理插件、协同处理器，或对接 AI Coding Agent 自愈闭环。
+
+    [:octicons-arrow-right-24: AgentSkill](agent_skill/index.md) · [开发者指南](about/developer_guide.md) · [Python API](reference/python_api.md) · [CLI 协议](reference/cli_reference.md)
 
 </div>
 
-<div class="card" markdown>
-<h3 style="text-align: center;"> 🔬 为什么选择 TRICYS？</h3>
-* **准确性与灵活性**：结合详细的物理模型和高度可配置的系统架构。
-* **模块化设计**：易于集成到现有的工作流程和自动化系统中。
-* **工业应用**：适用于聚变堆设计优化、运行策略评估和安全分析。
-* **社区驱动**：受益于协作开发和透明的决策过程。
-* **教育工具**：为学生和新研究人员理解聚变燃料循环动力学提供了极好的资源。
-</div>
+---
+
+## TRICYS 解决什么领域痛点？
+
+相比商业闭源软件（EcosimPro、Aspen Plus、Simulink）或单尺度脚本，TRICYS V2.0 聚焦聚变堆燃料循环工程的核心瓶颈（详见 [领域前沿演进与核心痛点](theory/field_landscape.md) 与 [开源生态耦合图谱](theory/ecosystem_and_positioning.md)）：
+
+<div class="grid cards" markdown>
+
+-   :material-lock-open-variant-outline:{ .lg .middle } **打破闭源锁死与环境碎片化**
+
+    ---
+
+    以纯开源 **Modelica 4.0（OpenModelica 1.27）** 结合 **DWSIM 9.0.5 / `h2iso` / FESTIM 2.0** 打包为单一 Linux 容器，消除商业授权与 Windows COM 依赖，支持离线可复现。
+
+-   :material-speedometer:{ .lg .middle } **攻克高频脉冲、大批量扫参与自持参数反演瓶颈**
+
+    ---
+
+    一次编译原生 C 跨工况摊销（`24.9×` 降本）+ 16 行 `.foc` 脉冲调度 DSL；原生支持双轨自持参数求解（联合反演临界需求增殖比 $\mathrm{TBR}_R$ 与 SDS 最小启动库存 $I_S^{0*}$）与大批量并行扫参。
+
+-   :material-layers-triple-outline:{ .lg .middle } **桥接 0D 集总失真与多物理场刚性鸿沟**
+
+    ---
+
+    提供 `online_step`（FESTIM 2.0 锁步）、`offline_table`（DWSIM 9.0.5 查表）与 `parameter_injection`（`h2iso` 代理注入）三大引擎，修正 0D 偏滤器 `41.4×` 低估与精馏滞留失真。
 
 </div>
+
+---
+
+## 文档导航中心
+
+<div class="grid cards" markdown>
+
+-   :material-school-outline:{ .lg .middle } **快速入门**
+
+    ---
+
+    All-in-One 容器部署、5 分钟跑通首个算例、以及 V1 JSON 存量配置的平滑迁移路径。
+
+    [:octicons-arrow-right-24: 环境准备](tutorials/quickstart.md#setup) · [5 分钟上手](tutorials/quickstart.md#quickstart) · [V1→V2 迁移](tutorials/quickstart.md#migration)
+
+-   :material-map-marker-path:{ .lg .middle } **任务指南（12 大工程示例）**
+
+    ---
+
+    按工程目标分组的 Schema 2.0 配置与可运行示例：扫参、Sobol、FOC 脉冲、审计、插件、三大协同与双层优化。
+
+    [:octicons-arrow-right-24: 任务选型决策树](guides/index.md) · [Schema 2.0 配置](guides/schema_configuration.md) · [可视化平台](platform/index.md) · [AgentSkill](agent_skill/index.md)
+
+-   :material-atom:{ .lg .middle } **理论与架构（四栏目 12 篇）**
+
+    ---
+
+    领域定位与生态边界、全厂动力学与双轨优化、三大异构多尺度协同范式、以及微内核与安全自愈工程设计。
+
+    [:octicons-arrow-right-24: 领域前沿](theory/field_landscape.md) · [多尺度协同](theory/cosim/index.md) · [软件工程设计](theory/software_engineering.md)
+
+-   :material-chart-timeline-variant-shimmer:{ .lg .middle } **三层验证与基准（V&V）**
+
+    ---
+
+    Layer 1（DEMO / CFEDR / ARC 文献复现）、Layer 2（四方单次 0D / 三大工作流 / 能力选型）、Layer 3（h2iso / FESTIM / DWSIM 全厂协同）。
+
+    [:octicons-arrow-right-24: 三层 V&V 总览](benchmarks/overview.md) · [四方单次 0D](benchmarks/cross_platform.md) · [工程工作流对标](benchmarks/cross_platform_workflows.md)
+
+-   :material-book-open-page-variant-outline:{ .lg .middle } **协议与 API 参考**
+
+    ---
+
+    机器可读 CLI 协议字典、Schema 2.0 Pydantic 完整规约、自动生成的 Python API 与四级自愈诊断树。
+
+    [:octicons-arrow-right-24: CLI 字典](reference/cli_reference.md) · [Schema 规约](reference/schema_2_0_spec.md) · [Python API](reference/python_api.md)
+
+-   :material-lifebuoy:{ .lg .middle } **排错、发布与社区**
+
+    ---
+
+    高频坑点排查清单、版本发布说明、完整学术 BibTeX 引用目录、PR 贡献规范与 Apache-2.0 开源协议。
+
+    [:octicons-arrow-right-24: 排错手册](reference/troubleshooting.md) · [发布说明](about/changelog.md) · [引用与社区](about/community.md)
+
+</div>
+
+---
+
+!!! info "学术引用与开源协议"
+    TRICYS 基于 **Apache-2.0** 协议开源发布（Copyright © 2024–2026 ASIPP）。平台与全部 6 篇 V&V 基准文献的完整 BibTeX 条目及生态参考文献请参阅 [学术引用、贡献与协议](about/community.md)。

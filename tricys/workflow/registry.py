@@ -25,9 +25,10 @@ FORBIDDEN_MODULES = {
     "multiprocessing",
     "threading",
     "socket",
-    "urllib.request",
-    "http.client",
+    "urllib",
+    "http",
     "requests",
+    "importlib",
 }
 
 FORBIDDEN_CALLS = {
@@ -48,47 +49,79 @@ FORBIDDEN_ATTR_CALLS = {
     ("shutil", "rmtree"),
 }
 
+FORBIDDEN_DESTRUCTIVE_METHODS = {
+    "unlink",
+    "rmdir",
+}
+
 
 def validate_script_ast_safety(source_code: str, file_path: str = "") -> None:
-    """Statically validates Python source code to prevent malicious system calls."""
+    """Statically validates Python plugin source code via an AST policy guardrail."""
     try:
         tree = ast.parse(source_code)
     except SyntaxError as e:
         raise SecurityValidationError(f"Plugin script syntax error: {e}") from e
 
+    # Track aliased module imports (e.g., `import os as _os`) and direct attribute imports
+    # (e.g., `from os import system as run_cmd`) so alias bypasses are caught cleanly.
+    module_aliases: dict[str, str] = {"os": "os", "shutil": "shutil"}
+    forbidden_imported_names: dict[str, str] = {}
+
     for node in ast.walk(tree):
-        # 1. Check forbidden module imports
         if isinstance(node, ast.Import):
             for alias in node.names:
                 mod_root = alias.name.split(".")[0]
                 if mod_root in FORBIDDEN_MODULES:
                     raise SecurityValidationError(
-                        f"Security violation at line {node.lineno}: import of '{alias.name}' is strictly forbidden in plugin sandbox."
+                        f"Security violation at line {node.lineno}: import of '{alias.name}' is strictly forbidden by plugin AST policy guardrail."
                     )
+                local_name = alias.asname or mod_root
+                if mod_root in ("os", "shutil"):
+                    module_aliases[local_name] = mod_root
         elif isinstance(node, ast.ImportFrom):
             mod_root = (node.module or "").split(".")[0]
             if mod_root in FORBIDDEN_MODULES:
                 raise SecurityValidationError(
-                    f"Security violation at line {node.lineno}: from '{node.module}' import is strictly forbidden in plugin sandbox."
+                    f"Security violation at line {node.lineno}: from '{node.module}' import is strictly forbidden by plugin AST policy guardrail."
                 )
+            for alias in node.names:
+                orig = alias.name
+                local_name = alias.asname or orig
+                if (mod_root, orig) in FORBIDDEN_ATTR_CALLS or any(
+                    mod_root == f_mod and orig.startswith(f_attr)
+                    for f_mod, f_attr in FORBIDDEN_ATTR_CALLS
+                ):
+                    forbidden_imported_names[local_name] = f"{mod_root}.{orig}"
+                    raise SecurityValidationError(
+                        f"Security violation at line {node.lineno}: importing '{mod_root}.{orig}' is strictly forbidden by plugin AST policy guardrail."
+                    )
 
-        # 2. Check forbidden calls
-        elif isinstance(node, ast.Call):
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
             if isinstance(node.func, ast.Name):
                 if node.func.id in FORBIDDEN_CALLS:
                     raise SecurityValidationError(
-                        f"Security violation at line {node.lineno}: call to '{node.func.id}()' is strictly forbidden in plugin sandbox."
+                        f"Security violation at line {node.lineno}: call to '{node.func.id}()' is strictly forbidden by plugin AST policy guardrail."
+                    )
+                if node.func.id in forbidden_imported_names:
+                    raise SecurityValidationError(
+                        f"Security violation at line {node.lineno}: call to aliased '{forbidden_imported_names[node.func.id]}()' is strictly forbidden by plugin AST policy guardrail."
                     )
             elif isinstance(node.func, ast.Attribute):
                 attr_name = node.func.attr
+                if attr_name in FORBIDDEN_DESTRUCTIVE_METHODS:
+                    raise SecurityValidationError(
+                        f"Security violation at line {node.lineno}: destructive method call '.{attr_name}()' is strictly forbidden by plugin AST policy guardrail."
+                    )
                 if isinstance(node.func.value, ast.Name):
                     caller = node.func.value.id
-                    if (caller, attr_name) in FORBIDDEN_ATTR_CALLS or any(
-                        caller == f_caller and attr_name.startswith(f_attr)
+                    resolved_mod = module_aliases.get(caller, caller)
+                    if (resolved_mod, attr_name) in FORBIDDEN_ATTR_CALLS or any(
+                        resolved_mod == f_caller and attr_name.startswith(f_attr)
                         for f_caller, f_attr in FORBIDDEN_ATTR_CALLS
                     ):
                         raise SecurityValidationError(
-                            f"Security violation at line {node.lineno}: call to '{caller}.{attr_name}()' is strictly forbidden in plugin sandbox."
+                            f"Security violation at line {node.lineno}: call to '{resolved_mod}.{attr_name}()' is strictly forbidden by plugin AST policy guardrail."
                         )
 
 

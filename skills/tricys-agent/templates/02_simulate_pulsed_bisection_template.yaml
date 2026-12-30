@@ -26,7 +26,6 @@ scenario:
 
 task:
   type: "simulate"
-  parallel: true
   parameters:
     ${TBR_PARAM}: 1.12
     ${BURNUP_PARAM}: 0.05

@@ -42,6 +42,7 @@ class TrackResult:
 
     outputs: Dict[str, Any]
     fallback_to_fmu: bool = False
+    degraded: bool = False
 
     def __post_init__(self) -> None:
         normalized_outputs = {

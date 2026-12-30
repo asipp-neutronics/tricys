@@ -169,7 +169,7 @@ class DiagnosticsClassifier:
                 else "Solver integration failed to converge; step size dropped below minimum threshold."
             )
 
-            current_solver = ctx.get("solver", "dassl")
+            current_solver = ctx.get("method", ctx.get("solver", "dassl"))
             alt_solver = "ida" if current_solver == "dassl" else "dassl"
             relaxed_tol = round(float(ctx.get("tolerance", 1e-6)) * 10, 9)
 
@@ -183,13 +183,55 @@ class DiagnosticsClassifier:
                 suggested_fix=SuggestedFix(
                     action="adjust_solver",
                     modifications={
-                        "scenario.solver": alt_solver,
+                        "scenario.method": alt_solver,
                         "scenario.tolerance": relaxed_tol,
                     },
                     explanation=(
                         f"Switch solver from '{current_solver}' to '{alt_solver}' and relax tolerance "
                         f"to {relaxed_tol} to overcome stiff numerical boundaries."
                     ),
+                ),
+                traceback_summary=short_tb,
+            )
+
+        # ---------------------------------------------------------
+        # Level 4A: Model-internal terminate() guard triggered
+        # (e.g., SDS DoubleInventory, Annual Release Limit, Dust Admin Limit)
+        # ---------------------------------------------------------
+        exc_lower = exc_str.lower()
+        if (
+            "terminate(" in exc_lower
+            or "simulation terminated" in exc_lower
+            or "doubleinventory" in exc_lower
+            or "库存已倍增" in exc_str
+            or "annual tritium release limit" in exc_lower
+            or "annual liquid tritium release limit" in exc_lower
+            or "administrative tritiated-dust limit" in exc_lower
+        ):
+            modifications: Dict[str, Any] = {}
+            if "doubleinventory" in exc_lower or "库存已倍增" in exc_str:
+                modifications["task.parameters.sds.DoubleInventory"] = 1e9
+                explanation = (
+                    "Model stopped intentionally via SDS doubling-inventory terminate() guard. "
+                    "For long-horizon or high-initial-inventory runs, override sds.DoubleInventory=1e9."
+                )
+            else:
+                explanation = (
+                    "Model stopped intentionally via an internal safety/regulatory terminate() guard "
+                    "(e.g., annual release or administrative dust limit). Inspect the triggered limit "
+                    "before overriding or adjusting scenario horizon."
+                )
+            return DiagnosticRecord(
+                status="FAILED",
+                error_level=ErrorLevel.LEVEL_4_PHYSICS,
+                error_code="ERR_MODEL_TERMINATE",
+                message=f"Model internal terminate() guard halted simulation: {exc_str}",
+                root_cause="Intentional Modelica when/terminate() guard condition was reached before stopTime.",
+                context_snapshot=ctx,
+                suggested_fix=SuggestedFix(
+                    action="override_guard_parameter",
+                    modifications=modifications,
+                    explanation=explanation,
                 ),
                 traceback_summary=short_tb,
             )

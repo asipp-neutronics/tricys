@@ -10,7 +10,7 @@ for linear / unconstrained tritium fuel cycle dynamic systems.
 import logging
 import os
 import shutil
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -21,8 +21,62 @@ from tricys.simulation.engines.standard import run_fast_subprocess_job
 logger = logging.getLogger(__name__)
 
 
+class NonlinearityDetectedError(RuntimeError):
+    """Raised when Track 1 independent replay detects unmodeled nonlinearity."""
+
+
 class DualBasisOptimizer:
     """Performs Track 1 dual-basis closed-form direct solving and algebraic bisection."""
+
+    @staticmethod
+    def _resolve_effective_decay_h(
+        config: Dict[str, Any],
+        job_params: Dict[str, Any],
+        track1_cfg: Optional[Dict[str, Any]] = None,
+    ) -> float:
+        """Resolves hourly SDS effective decay rate (1/h) from overrides or model source."""
+        if isinstance(track1_cfg, dict):
+            for key in ("lambda_eff", "lambda_decay"):
+                if track1_cfg.get(key) is not None:
+                    return float(track1_cfg[key])
+
+        for key in (
+            "lambda_decay",
+            "lambda_eff",
+            "sds.Decay",
+            "sds.lambda_decay",
+            "comp11_Storage.lambda_decay",
+        ):
+            if key in job_params and job_params[key] is not None:
+                return float(job_params[key])
+
+        pkg_path = (
+            config.get("paths", {}).get("package_path")
+            or config.get("model", {}).get("fileName")
+            or ""
+        )
+        model_name = (
+            config.get("simulation", {}).get("model_name")
+            or config.get("model", {}).get("modelName")
+            or ""
+        )
+        if pkg_path and os.path.isfile(str(pkg_path)) and model_name:
+            try:
+                from tricys.core.introspect import introspect_model
+
+                info = introspect_model(str(pkg_path), str(model_name))
+                for pname, pinfo in info.parameters.items():
+                    low = pname.lower()
+                    if any(s in low for s in ("sds.", "storage.")) and low.endswith(
+                        (".decay", ".lambda_decay", ".lambda_t")
+                    ):
+                        if pinfo.default is not None:
+                            val = float(pinfo.default)
+                            if 1e-8 <= val <= 1e-3:
+                                return val
+            except Exception:
+                pass
+        return 6.422e-6
 
     @classmethod
     def run_dual_basis_fast(
@@ -104,11 +158,11 @@ class DualBasisOptimizer:
         )
         time_factor = 3600.0 if time_base == "second" else 1.0
 
-        # The algebra below always uses hours: simulation times are divided by
-        # time_factor and doubling targets are expressed in hours. The decay
-        # coefficient must therefore also be in 1/h, regardless of model time_base.
-        # Explicit lambda_decay overrides follow this same hourly contract.
-        lambda_decay = float(job_params.get("lambda_decay", 6.422e-6))
+        # Resolve effective hourly decay coefficient (1/h) from track1 config, job overrides,
+        # or model introspection, falling back to the standard tritium constant 6.422e-6 h^-1.
+        lambda_decay = cls._resolve_effective_decay_h(
+            config, job_params, track1_cfg=track1_cfg
+        )
 
         # Inner doubling times will be determined below, outer threshold resolved from df1
 
@@ -295,10 +349,20 @@ class DualBasisOptimizer:
             Phi_breed_td = interpolate_signal(Phi_breed, curr_td)
             Phi_burn_td = interpolate_signal(Phi_burn, curr_td)
 
-            if abs(Phi_breed_td) < 1e-12:
-                raise ZeroDivisionError(
-                    f"Track 1: Phi_breed at doubling time td={curr_td} is zero, cannot solve."
+            if Phi_breed_td <= 1e-12:
+                logger.warning(
+                    f"[Track 1 DualBasis] Infeasible breeding at td={curr_td}: Phi_breed(td)={Phi_breed_td:.4e} <= 0; returning inf."
                 )
+                suffix = f"({curr_td} units)" if is_list_input else ""
+                all_optimal_params[f"{outer_param}{suffix}"] = float("inf")
+                all_optimal_params[f"{inner_metric_name}{suffix}"] = float("inf")
+                all_optimal_values[f"Min_Value_for_{outer_param}{suffix}"] = float(
+                    "-inf"
+                )
+                all_optimal_values[f"Doubling_Time_for_{inner_metric_name}{suffix}"] = (
+                    float("inf")
+                )
+                continue
 
             exp_td = float(np.exp(-lambda_decay * curr_td))
 
@@ -321,7 +385,9 @@ class DualBasisOptimizer:
                 best_idx = int(np.argmax(quotient))
                 I_S_0 = float(quotient[best_idx])
 
-                # Subgrid quadratic vertex refinement for lowest storage nadir
+                # Smooth-interior three-point quadratic subgrid vertex refinement:
+                # only applied on interior smooth intervals (pulse-edge corners with
+                # sharp slope discontinuities are retained directly on the grid).
                 if subgrid_refine and 0 < best_idx < len(quotient) - 1:
                     t0_pt, t1_pt, t2_pt = (
                         t_mask[best_idx - 1],
@@ -340,7 +406,16 @@ class DualBasisOptimizer:
                     dy2 = y2_pt - y1_pt
                     det = dt0 * dt2 * (dt0 - dt2)
 
-                    if abs(det) > 1e-12:
+                    # Guard against non-smooth pulse-edge corners via slope-ratio check
+                    slope_l = abs((y1_pt - y0_pt) / max(abs(dt0), 1e-12))
+                    slope_r = abs((y2_pt - y1_pt) / max(abs(dt2), 1e-12))
+                    is_smooth_interior = (
+                        min(slope_l, slope_r) == 0.0
+                        or max(slope_l, slope_r) / max(min(slope_l, slope_r), 1e-12)
+                        <= 10.0
+                    )
+
+                    if is_smooth_interior and abs(det) > 1e-12:
                         a_quad = (dt2 * dy0 - dt0 * dy2) / det
                         b_quad = (dt0**2 * dy2 - dt2**2 * dy0) / det
                         if a_quad < 0.0:
@@ -382,21 +457,122 @@ class DualBasisOptimizer:
                     ((2.0 - exp_td) * I_S_0 - Phi_burn_td) / Phi_breed_td
                 )
 
-            # Synthesize final trajectory metrics
+            # Synthesize analytical trajectory metrics
             final_traj = I_S_0 * exp_t + Required_TBR * Phi_breed + Phi_burn
             min_nadir = float(np.min(final_traj[mask]))
+
+            # Independent tight-tolerance forward DASSL verification replay
+            verify_replay_cfg = track1_cfg.get("verify_replay")
+            should_replay = (
+                bool(verify_replay_cfg)
+                if verify_replay_cfg is not None
+                else os.path.isfile(str(fast_context.get("exe", "")))
+            )
+            r_out = min_nadir - outer_thresh
+            r_in = float(interpolate_signal(final_traj, curr_td) - 2.0 * I_S_0)
+            r_plant = float("nan")
+
+            if should_replay:
+                replay_params = job_params.copy()
+                replay_params[outer_param] = I_S_0
+                replay_params[inner_param] = Required_TBR
+                replay_sim_cfg = dict(sim_config)
+                base_tol = float(replay_sim_cfg.get("tolerance", 1e-6))
+                replay_sim_cfg["tolerance"] = min(base_tol * 0.1, 1e-7)
+                replay_id = f"{job_id_prefix}_td{int(curr_td)}_verify_replay"
+                res_path_replay = run_fast_subprocess_job(
+                    replay_params,
+                    replay_id,
+                    fast_context["exe"],
+                    fast_context["xml"],
+                    fast_context["om_bin"],
+                    fast_context["temp_dir"],
+                    replay_sim_cfg,
+                    inplace_execution=False,
+                )
+                df_rep = None
+                if res_path_replay and os.path.exists(res_path_replay):
+                    try:
+                        df_rep = pd.read_csv(res_path_replay)
+                    finally:
+                        rep_dir = os.path.dirname(res_path_replay)
+                        if rep_dir:
+                            shutil.rmtree(rep_dir, ignore_errors=True)
+
+                if (
+                    df_rep is not None
+                    and not df_rep.empty
+                    and target_col in df_rep.columns
+                ):
+                    t_rep = np.array(df_rep["time"], dtype=np.float64) / time_factor
+                    y_rep = np.array(df_rep[target_col], dtype=np.float64)
+                    rep_mask = (t_rep <= curr_td) & (t_rep > 0.0)
+                    if not np.any(rep_mask):
+                        rep_mask = t_rep <= curr_td
+                    min_nadir = float(np.min(y_rep[rep_mask]))
+                    r_out = min_nadir - outer_thresh
+                    try:
+                        from scipy.interpolate import PchipInterpolator
+
+                        _, uniq_idx = np.unique(t_rep, return_index=True)
+                        if len(uniq_idx) >= 2:
+                            y_td_rep = float(
+                                PchipInterpolator(t_rep[uniq_idx], y_rep[uniq_idx])(
+                                    curr_td
+                                )
+                            )
+                        else:
+                            y_td_rep = float(np.interp(curr_td, t_rep, y_rep))
+                    except Exception:
+                        y_td_rep = float(np.interp(curr_td, t_rep, y_rep))
+                    r_in = y_td_rep - 2.0 * I_S_0
+                    for mcol in (
+                        "plant_mass_residual",
+                        "mass_balance_error",
+                        "Cycle.plant_mass_residual",
+                    ):
+                        if mcol in df_rep.columns:
+                            r_plant = float(np.max(np.abs(df_rep[mcol].to_numpy())))
+                            break
+
+                    guard_tol_out = float(
+                        track1_cfg.get(
+                            "replay_tol_out",
+                            max(1.0, 0.01 * max(abs(outer_thresh), 1.0)),
+                        )
+                    )
+                    guard_tol_in = float(
+                        track1_cfg.get(
+                            "replay_tol_in", max(5.0, 0.01 * max(abs(I_S_0), 1.0))
+                        )
+                    )
+                    if track1_cfg.get("raise_on_nonlinearity", False) and (
+                        abs(r_out) > guard_tol_out or abs(r_in) > guard_tol_in
+                    ):
+                        raise NonlinearityDetectedError(
+                            f"Track 1 replay residual exceeded tolerance (R_out={r_out:.4g} g, R_in={r_in:.4g} g); "
+                            f"model exhibits unmodeled nonlinearity or thresholds."
+                        )
 
             suffix = f"({curr_td} units)" if is_list_input else ""
             all_optimal_params[f"{outer_param}{suffix}"] = I_S_0
             all_optimal_params[f"{inner_metric_name}{suffix}"] = Required_TBR
+            all_optimal_values[f"I_S0_net{suffix}"] = (
+                float(I_S_0 - outer_thresh) if np.isfinite(I_S_0) else float("inf")
+            )
             all_optimal_values[f"Min_Value_for_{outer_param}{suffix}"] = min_nadir
             all_optimal_values[f"Doubling_Time_for_{inner_metric_name}{suffix}"] = (
                 curr_td
             )
+            all_optimal_values[f"Replay_R_out{suffix}"] = float(r_out)
+            all_optimal_values[f"Replay_R_in{suffix}"] = float(r_in)
+            if not np.isnan(r_plant):
+                all_optimal_values[f"Replay_R_plant{suffix}"] = float(r_plant)
 
             logger.info(
                 f"[Track 1 DualBasis] Solved ({mode}) td={curr_td}: {outer_param}={I_S_0:.2f} g, "
-                f"{inner_metric_name}={Required_TBR:.4f}, Nadir={min_nadir:.2f} g (Req {outer_thresh:.2f} g)"
+                f"{inner_metric_name}={Required_TBR:.4f}, Nadir={min_nadir:.2f} g "
+                f"(Req {outer_thresh:.2f} g, R_out={r_out:.3e} g, R_in={r_in:.3e} g)"
             )
 
         return all_optimal_params, all_optimal_values

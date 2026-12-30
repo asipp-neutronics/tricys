@@ -27,7 +27,6 @@ scenario:
 
 task:
   type: "simulate"
-  parallel: true
   parameters:
     ${TBR_PARAM}: 1.10
     ${BURNUP_PARAM}: 0.05
@@ -43,9 +42,11 @@ task:
     enabled: true
     warn_threshold_g: 0.5              # 警告阈值 (g)
     kill_threshold_g: 50.0             # 阻断阈值 (g)
+    time_unit: "s"                     # 仿真时间轴单位 ("s" 或 "h")
+    rate_time_unit: "s"                # 流率/衰变率单位：若时间轴为 s 而速率为 g/h，改为 "h"
     patterns:
       inventory:
-        - "*.I?1?"                     # 或依据自省匹配所有存量变量
+        - "*.I?1?"                     # 或依据 inspect 实测匹配所有主干氚存量变量
       cumulative_sources:
         - "*blanket.cumulative_breed?1?"
       leak:
@@ -54,6 +55,7 @@ task:
         - "*.decay_rate?1?"            # 衰变项
       cumulative_burn:
         - "*plasma.cumulative_burn?1?" # 聚变燃耗项
+    exclude_patterns: []               # 可选：按 inspect 实测剔除非氚组分或并行诊断态模式
 
 visualizer:
   enabled: true

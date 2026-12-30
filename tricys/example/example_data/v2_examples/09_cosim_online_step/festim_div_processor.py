@@ -505,12 +505,12 @@ class FESTIMDivertorProcessor(AbstractTrackProcessor):
         return float(self.live_inventory_g)
 
     def get_decay_rate(self) -> float:
-        """Report radioactive decay rate (g/s) of divertor tritium inventory."""
+        """Report radioactive decay rate (g/h) of divertor tritium inventory."""
         inv = self.get_mass_inventory()
-        return float(inv * self.decay_const_per_h / 3600.0)
+        return float(inv * self.decay_const_per_h)
 
     def get_release_rate(self) -> float:
-        """Report environmental release rate (g/s). Divertor is inside containment vacuum vessel."""
+        """Report environmental release rate (g/h). Divertor is inside containment vacuum vessel."""
         return 0.0
 
 

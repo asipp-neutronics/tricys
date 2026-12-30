@@ -50,18 +50,16 @@ $$\dot{m}_{out, k}(t) = \begin{cases}
   ```
   严禁随意丢弃衰变项 `inventory*Decay` 或损失项 `Epsilon`。
 
-### 准则二：时基量纲统一与规范化准则 (Time Scale Normalization Rule)
-- **物理机理**：Abdou 原始方程中特征时间 $\tau_k$ 多以小时（h）给出，而在现代数值仿真平台（如 OpenModelica）中，积分器时间步长通常以国际标准秒（s）为基准。
-- **Agent 修复准则**：
-  在所有动态方程中，**导数项必须规范化除以参数 `time_scale`**（秒制仿真时 `time_scale = 3600`，小时制时 `time_scale = 1`）：
-  ```modelica
-  der(x) = (rhs_in_gh) / time_scale;
-  ```
-  对于脉冲周期 $T_{period}$、宽度 $T_{width}$ 或事故触发时间 $t_{trigger}$，凡涉及自变量 `time` 的比较，必须统一乘上 `time_scale`：
-  ```modelica
-  time < startTime * time_scale
-  ```
-  **严禁**硬编码 `/ Constants.Seconds_per_hour` 或 `/ 3600`，必须保证模型随时可通过改变顶层 `time_scale` 切换时基。
+### 准则二：时基量纲统一与三轨规范化准则 (Time Scale Normalization Rule)
+- **物理机理**：Abdou 原始方程中特征时间 $\tau_k$ 多以小时（h）给出，而在现代数值仿真平台（如 OpenModelica）中，积分器时间步长应以国际标准秒（s）为基准；部分现代模型则直接从底层全部以 SI 秒制编写。
+- **Agent 修复准则（三轨合规判定）**：
+  TRICYS 认可以下**三种** SI 秒制规范写法，均与 Schema 2.0 `scenario.time_base: "second"` 完全兼容：
+  1. **参数化双制写法（推荐用于新编可切换时基模型）**：顶层声明 `inner parameter Real time_scale = 3600;`，子组件声明 `outer parameter Real time_scale;`，方程统一按 `/ time_scale` 与 `* time_scale` 换算；
+  2. **统一固定秒制写法（推荐用于全仓秒制工程模型与 FMU/SSP 模型）**：包内声明 `constant Real Seconds_per_hour = 3600;`，且全模型所有非零 `der(...)` 方程与 `time` 比较均一致按 `Constants.Seconds_per_hour` 换算（`tricys model review` 判为 `INFO TIME_SCALE_FIXED_SECONDS` / `PASS`）；
+  3. **原生纯 SI 秒制写法（推荐用于从零采用 SI 单位编写的模型）**：模型流率直接声明 `unit="g/s"` / `"kg/s"` / `"mol/s"`、停留时间声明 `unit="s"`、放射性衰变常数直接取 $\lambda_T \approx 1.78\times 10^{-9}\text{ s}^{-1}$ 且无任何小时制单位（`tricys model review` 判为 `INFO TIME_SCALE_NATIVE_SI` / `PASS`），数学上**无需也不得**额外除以 `3600`。
+- **防误改红线**：
+  - 当模型已一致采用固定秒制或原生纯 SI 秒制（尤其是冻结基线 `FROZEN.md` 或继承外部子模块内核的模型）时，**严禁**机械改写为 `inner/outer time_scale` 或强行追加 `/ 3600`；
+  - 仅当模型存在**小时参数/流率但未缩放的 `der(...)` 方程**（既无 `time_scale` 也无 `Seconds_per_hour / 3600`）或混用小时/秒导致 3600 倍失配时，才介入修补。
 
 ### 准则三：铺底门槛与分段流股平滑准则 (Hold-up Threshold & Discontinuity Handling)
 - **物理机理**：未达铺底门槛（$I \le Threshold$）时，储罐不发生主动外送，主输出为 0；达到门槛后流出速率线性释放。
@@ -83,11 +81,17 @@ $$\dot{m}_{out, k}(t) = \begin{cases}
 - **Agent 修复准则**：
   Agent 在补齐或修复方程时，必须确保以下流股闭环：
   1. 上游组件的 `outflow` 必须完全分配给下游组件的 `inflow`（各分支分配比例之和 $\sum \eta_i = 1$）；
-  2. 非放射性泄漏流股必须汇入次级/三级包容（`Secondary_Containment` / `Tertiary_Containment`）或去污系统（`VDS` / `WDS`）；
-  3. 最终排向环境的流股必须接入累积监控节点（`Stack_Release` / `Liquid_Release`）。
+  2. 非放射性泄漏流股必须汇入包容/去污子系统或显式计入泄漏汇项；
+  3. 最终排向边界外的流股必须接入累积监控节点。
   **严禁**在代数方程中产生“悬空流股”或凭空产生质量（Phantom Mass Creation）。
 
 ### 准则五：状态初值与物理非负有界性准则 (Initial State & Non-Negative Boundedness)
 - **物理机理**：实际储罐与管道不能存在负存量，零时刻必须有物理确定的初值以消除代数奇异。
 - **Agent 修复准则**：
   所有微分状态变量必须具备确定初值声明 `(start = ..., fixed = true)`。在役储罐主节点（如 `sds.inventory`）初始装料 $I_0$ 必须留有足够的起步安全裕度（通常 $I_0 > \Delta I_{deficit}$），确保系统安全越过起动亏空谷底。
+
+### 准则六：外置多组分内核薄包装与平行诊断态隔离准则 (Embedded Kernel & Parallel Diagnostic Isolation)
+- **适用对象**：包含外置多组分内核薄包装（如子组件通过 `extends` 继承外部精馏/化工适配器）、多同位素并存或平行诊断 ODE 的先进工程模型。
+- **Agent 防误改红线**：
+  1. **不得对外置内核薄包装套用纯 MRT 门槛/初值修补**：外置内核中保留的同名参数（如 `Threshold`）可能是兼容占位项，其汇总存量可能是投影量而非可自由赋初值的独立状态；任何修改须先核对内核文档与 `inspect` 的 `is_state` 结果；
+  2. **平行诊断态与主干账本严格解耦**：不从主干 `der(inventory)` 扣除通量的平行诊断 ODE，其衰变率必须独立命名输出，**严禁混入主干 `decay_rate`**，防止离线质量守恒审计产生虚假残差。

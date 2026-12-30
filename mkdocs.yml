@@ -1,31 +1,52 @@
-site_name: TRitium Integrated CYcle Simulation
+site_name: TRICYS V2.0 — TRitium Integrated CYcle Simulation
+site_description: Open-source, modular, multi-scale fusion reactor tritium fuel cycle simulation platform (V2.0)
+site_url: "https://asipp-neutronics.github.io/tricys/"
+docs_dir: docs
+site_dir: site
 
 repo_url: "https://github.com/asipp-neutronics/tricys"
-repo_name: "TRICYS"
+repo_name: "asipp-neutronics/tricys"
+copyright: "Copyright &copy; 2024–2026 ASIPP · Licensed under Apache-2.0"
 
-dev_addr: '127.0.0.1:18000'
+dev_addr: '127.0.0.1:18001'
 
 theme:
   name: material
   language: "en"
   icon:
-    repo: fontawesome/brands/git-alt
+    repo: fontawesome/brands/github
   palette:
-    # 浅色模式
-    - scheme: default
-      primary: blue
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
       accent: deep-orange
-
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: deep-orange
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
   features:
+    - navigation.tabs
     - navigation.sections
-    - navigation.footer
+    - navigation.indexes
+    - navigation.path
     - navigation.top
+    - navigation.footer
+    - toc.follow
     - search.highlight
     - search.suggest
-    - navigation.tabs
+    - search.share
     - content.code.copy
     - content.code.annotate
+    - content.tabs.link
 
+extra_css:
+  - stylesheets/extra.css
 
 markdown_extensions:
   - pymdownx.superfences:
@@ -33,29 +54,45 @@ markdown_extensions:
         - name: mermaid
           class: mermaid
           format: !!python/name:pymdownx.superfences.fence_code_format
-  
   - pymdownx.highlight:
       anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
   - pymdownx.inlinehilite
   - pymdownx.snippets
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
   - admonition
   - toc:
       permalink: true
   - attr_list
+  - def_list
+  - pymdownx.tasklist:
+      custom_checkbox: true
   - pymdownx.tabbed:
-      alternate_style: true 
+      alternate_style: true
   - md_in_html
-  - pymdownx.details    
-  - pymdownx.superfences 
+  - pymdownx.details
+  - pymdownx.arithmatex:
+      generic: true
+
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/asipp-neutronics/tricys
+      name: TRICYS on GitHub
 
 plugins:
   - search
   - mkdocstrings:
       handlers:
         python:
-          options:
-            paths: [ "." ]
-
+          paths: [ "." ]
   - i18n:
       docs_structure: folder
       fallback_to_default: true
@@ -64,114 +101,167 @@ plugins:
           name: English
           build: true
           default: true
-          link: '/tricys/'
           nav_translations:
-            # 顶层
             '主页': 'Home'
-            '入门指南': 'Getting Started'
-            '常见问题': 'FAQ'
-            'API 参考': 'API Reference'
-            '原理解说': 'Explanation'
-            '更新日志': 'Changelog'
-            '开源许可': 'License'
-            
-            '氚燃料循环0维系统模型': 'Tritium Fuel Cycle 0D System Model'
-
-            # “入门指南”的子项
-            '快速开始': 'Quick Start'
-            '从 1.0 升级到 2.0': 'Upgrading from 1.0 to 2.0'
-            '模型概述': 'Model Overview'
-            '基础仿真（TRICYS BASIC）': 'Basic Simulation (TRICYS BASIC)'
-            '自动分析（TRICYS ANALYSIS)': 'Automated Analysis (TRICYS ANALYSIS)'
-
-            # “基础仿真”的子项
-            '基础配置': 'Basic Configuration'
-            '自定义工况': 'Fusion Operation Configuration'
-            '参数扫描': 'Parameter Sweep'
-            '并发运行': 'Concurrent Operation' 
-            '后处理模块': 'Post-processing Module'
-            '协同仿真模块': 'Co-simulation Module'
-
-            # “自动分析”的子项
-            '通用介绍': 'Introduction & Common Config'
-            '基准工况分析': 'Baseline Condition Analysis'
-            '单参数敏感性分析': 'Single Parameter Sensitivity Analysis'
-            '多参数敏感性分析': 'Multi-parameter Sensitivity Analysis'
-            'SOBOL全局敏感性分析': 'SOBOL Global Sensitivity Analysis'
-            'Latin不确定性量化分析': 'Latin Uncertainty Analysis'
-
-            # “常见问题”的子项
-            '🚀 安装环境': '🚀 Installation & Environment'
-            '⚙️ 配置运行': '⚙️ Configuration & Execution'
-            '🔬 高级功能': '🔬 Advanced Features'
-            '🐛 故障排除': '🐛 Troubleshooting'
-            '💡 最佳实践': '💡 Best Practices'
-
-            # “原理解说”的子项
-            '系统架构设计': 'System Architecture'
-            '仿真执行流程': 'Simulation Flow'
-            '自定义工况规则': 'Fusion Operation Principle'
-            '协同仿真原理': 'Co-simulation Principle'
-            'RPC Worker架构': 'RPC Worker Architecture'
-            '并发计算模式': 'Concurrency Model'
-            '自动分析流程': 'Analysis Flow'
-            '生成分析报告': 'Generating Analysis Reports'
-            'SALIB集成方法': 'SALIB Integration Methods'
-            '核心性能指标': 'Core Performance Metrics'
-
+            '快速入门': 'Getting Started'
+            '任务指南': 'Guides'
+            'Schema 2.0 配置指南': 'Schema 2.0 Configuration'
+            '参数分析与脉冲调度': 'Sweeps, Sensitivity & Pulsing'
+            '01 多工况参数扫描': '01 Multi-Case Sweep'
+            '02 单堆瞬态与二分 TBR': '02 Transient & Bisection TBR'
+            '03 Sobol 全局灵敏度': '03 Sobol Global Sensitivity'
+            '04 脉冲占空比扫描': '04 Pulse Width Sweep'
+            '05 FOC 动态脉冲调度': '05 FOC Pulsed Schedule'
+            '质量审计与插件扩展': 'Auditing & Plugins'
+            '06 全系统质量守恒审计': '06 Mass Conservation Audit'
+            '07 自定义插件与语义总线': '07 Custom Plugins & Semantic Bus'
+            '多尺度协同仿真': 'Multi-Scale Co-Simulation'
+            '08 离线查表协同 (DWSIM)': '08 Offline Table (DWSIM)'
+            '09 在线步进协同 (FESTIM)': '09 Online Step (FESTIM)'
+            '10 参数注入协同 (h2iso)': '10 Parameter Injection (h2iso)'
+            'OpenMC 中子学耦合教程': 'OpenMC Neutronics Coupling'
+            '自持逆向优化': 'Inverse Self-Sufficiency Optimization'
+            '11 双层嵌套二分优化': '11 Nested Bisection Optimization'
+            '12 扫描内嵌双层优化': '12 Sweep + Nested Optimization'
+            '可视化平台': 'Visualization Platform'
+            'OMEdit': 'OMEdit'
+            '三维可视化平台': '3D Visualization Platform'
+            'HDF5交互看板': 'HDF5 Explorer'
+            'AgentSkill': 'AgentSkill'
+            '安装与接入指南': 'Setup & Integration'
+            '八大纪律与七步闭环': 'Directives & 7-Step Loop'
+            '参考手册与模板资产': 'References & Templates'
+            '理论与架构': 'Theory & Architecture'
+            '领域定位': 'Domain Positioning'
+            '研究前沿与痛点': 'Research Landscape'
+            '开源生态与边界': 'Ecosystem & Scope'
+            '全厂氚燃料循环动力学模型': 'Plant-Wide Fuel Cycle Dynamics'
+            '状态空间与堆型拓扑': 'State-Space & Topologies'
+            '刚性求解与逆向优化': 'Stiff Solvers & Optimization'
+            '脉冲调度与全局敏度': 'Pulsing & Sensitivity'
+            '质量审计与语义本体': 'Auditing & Ontology'
+            '多尺度联合仿真': 'Multi-Scale Co-Simulation'
+            '离线查表协同': 'Offline Table'
+            '在线步进协同': 'Online Step'
+            '参数注入协同': 'Parameter Injection'
+            '软件工程设计': 'Software Engineering'
+            '微内核与 DAG 编排': 'Microkernel & DAG'
+            '仓储、可视与报告': 'Storage, Viz & Reports'
+            '安全沙箱与 Agent 闭环': 'Sandbox & Agent Loop'
+            '验证与基准': 'Benchmarks'
+            '三层 V&V 体系总览': '3-Layer V&V Overview'
+            '数学验证与收敛阶报告': 'Verification & Convergence'
+            'V&V 规范与 SQA 追溯矩阵': 'V&V Taxonomy & SQA Matrix'
+            'Layer 1：权威文献 0D 复现': 'Layer 1: Reference Paper 0D'
+            'Abdou2021_DEMO': 'Abdou2021_DEMO'
+            'JIN2026_CFEDR': 'JIN2026_CFEDR'
+            'Meschini2023_ARC': 'Meschini2023_ARC'
+            'Layer 2：跨平台 0D 与工作流对标': 'Layer 2: Cross-Platform & Workflows'
+            '四方单次 0D 综合矩阵': 'Four-Way Single-Run 0D Matrix'
+            '三大工程工作流对标': 'Engineering Workflow Benchmarks'
+            '工程能力矩阵与选型指南': 'Capability Matrix & Selection Guide'
+            'Layer 3：全厂多尺度协同基准': 'Layer 3: Multi-Scale Co-Simulation'
+            '专题 1：Wang 2022 ISS (h2iso)': 'Topic 1: Wang 2022 ISS (h2iso)'
+            '专题 2：Shimada 2024 偏滤器 (FESTIM/TMAP8)': 'Topic 2: Shimada 2024 Divertor (FESTIM/TMAP8)'
+            '专题 3：Zhang 2026 I-ISS (DWSIM 9.0.5)': 'Topic 3: Zhang 2026 I-ISS (DWSIM 9.0.5)'
+            '参考与社区': 'Reference & Community'
+            '协议与 API 参考': 'Specifications, Units & API'
+            'CLI 机器可读协议字典': 'CLI Protocol Reference'
+            'Schema 2.0 完整规约': 'Schema 2.0 Specification'
+            'Schema 2.0 自动生成字典': 'Auto-Generated Schema Dictionary'
+            'Python API 参考': 'Python API Reference'
+            '四级自愈树与诊断屏障': '4-Tier Self-Healing & Diagnostics'
+            '单位制与多同位素规范': 'Units & Isotope Nomenclature'
+            '物性参数溯源参考': 'Material Properties Reference'
+            '排错与发布': 'Developer, Support & Releases'
+            '开发者与治理指南': 'Developer & Docs-as-Code Guide'
+            '常见问题与排错手册': 'FAQ & Troubleshooting'
+            '发布说明与更新日志': 'Release Notes & Changelog'
+            '学术引用、贡献与协议': 'Citation, Contributing & License'
         - locale: zh
           name: 简体中文
           build: true
-          link: '/tricys/zh/'
-          site_name: "氚燃料循环集成仿真平台"
+          site_name: "TRICYS V2.0 — 聚变堆全厂氚循环集成仿真平台"
   - offline
 
 nav:
   - '主页': 'index.md'
-  - '入门指南':
-    - '快速开始': 'guides/quickstart.md'
-    - '从 1.0 升级到 2.0': 'guides/migration_v1_to_v2.md'
-    - '模型概述':
-      - '氚燃料循环0维系统模型': 'guides/models/cycle.md'
-    - '基础仿真（TRICYS BASIC）': 
-      - '基础配置': 'guides/tricys_basic/basic_configuration.md'
-      - '自定义工况配置': 'guides/tricys_basic/fusion_operation_config.md'
-      - '参数扫描': 'guides/tricys_basic/parameter_sweep.md'
-      - '并发运行': 'guides/tricys_basic/concurrent_operation.md'
-      - '后处理模块': 'guides/tricys_basic/post_processing_module.md'
-      - '协同仿真模块': 'guides/tricys_basic/co_simulation_module.md'
-    - '自动分析（TRICYS ANALYSIS)': 
-      - '通用介绍': 'guides/tricys_analysis/index.md'
-      - '基准工况分析': 'guides/tricys_analysis/baseline_condition_analysis.md'
-      - '单参数敏感性分析': 'guides/tricys_analysis/single_parameter_sensitivity_analysis.md'
-      - '多参数敏感性分析': 'guides/tricys_analysis/multi_parameter_sensitivity_analysis.md'
-      - 'SOBOL全局敏感性分析': 'guides/tricys_analysis/sobol_global_sensitivity_analysis.md'
-      - 'Latin不确定性量化分析': 'guides/tricys_analysis/latin_uncertainty_analysis.md'
-  - '原理解说': 
-    - '系统架构设计': 'explanation/architecture.md'
-    - '基础仿真（TRICYS BASIC）':
-      - '仿真执行流程': 'explanation/tricys_basic/simulation_flow.md'
-      - '自定义工况原理': 'explanation/tricys_basic/fusion_operation_principle.md'
-      - '协同仿真原理': 'explanation/tricys_basic/co_simulation.md'
-      - 'RPC Worker架构': 'explanation/tricys_basic/rpc_worker_architecture.md'
-      - '并发计算模式': 'explanation/tricys_basic/concurrency.md'
-    - '自动分析（TRICYS ANALYSIS)':
-      - '自动分析流程': 'explanation/tricys_analysis/analysis_flow.md'
-      - '核心性能指标': 'explanation/tricys_analysis/performance_metrics.md'
-      - '生成分析报告': 'explanation/tricys_analysis/analysis_report.md'
-      - 'SALIB集成方法': 'explanation/tricys_analysis/salib_integration.md'
-  - 'API 参考': 
-    - 'tricys.simulation': 'api/tricys_simulation.md'
-    - 'tricys.core': 'api/tricys_core.md'
-    - 'tricys.utils': 'api/tricys_utils.md'
-    - 'tricys.analysis': 'api/tricys_analysis.md'
-    - 'tricys.postprocess': 'api/tricys_postprocess.md'
-    - '协同处理器 (Handlers)': 'api/tricys_handlers.md'
-  - '常见问题':
-    - '🚀 安装环境': 'questions/installation.md'
-    - '⚙️ 配置运行': 'questions/configuration.md'
-    - '🔬 高级功能': 'questions/advanced_features.md'
-    - '🐛 故障排除': 'questions/troubleshooting.md'
-    - '💡 最佳实践': 'questions/best_practices.md'
-  - '更新日志': 'changelog.md'
-  - '开源许可': 'license.md'
+  - '快速入门': 'tutorials/quickstart.md'
+  - '任务指南':
+    - 'guides/index.md'
+    - 'Schema 2.0 配置指南': 'guides/schema_configuration.md'
+    - '参数分析与脉冲调度':
+      - '01 多工况参数扫描': 'guides/example_01.md'
+      - '02 单堆瞬态与二分 TBR': 'guides/example_02.md'
+      - '03 Sobol 全局灵敏度': 'guides/example_03.md'
+      - '04 脉冲占空比扫描': 'guides/example_04.md'
+      - '05 FOC 动态脉冲调度': 'guides/example_05.md'
+    - '质量审计与插件扩展':
+      - '06 全系统质量守恒审计': 'guides/example_06.md'
+      - '07 自定义插件与语义总线': 'guides/example_07.md'
+    - '多尺度协同仿真':
+      - '08 离线查表协同 (DWSIM)': 'guides/example_08.md'
+      - '09 在线步进协同 (FESTIM)': 'guides/example_09.md'
+      - '10 参数注入协同 (h2iso)': 'guides/example_10.md'
+      - 'OpenMC 中子学耦合教程': 'guides/openmc_neutronics_coupling.md'
+    - '自持逆向优化':
+      - '11 双层嵌套二分优化': 'guides/example_11.md'
+      - '12 扫描内嵌双层优化': 'guides/example_12.md'
+    - '可视化平台':
+      - 'platform/index.md'
+      - 'OMEdit': 'platform/omedit.md'
+      - '三维可视化平台': 'platform/web_3d_platform.md'
+      - 'HDF5交互看板': 'platform/hdf5_explorer.md'
+    - 'AgentSkill':
+      - 'agent_skill/index.md'
+      - '安装与接入指南': 'agent_skill/setup_and_usage.md'
+      - '八大纪律与七步闭环': 'agent_skill/workflow_and_directives.md'
+      - '参考手册与模板资产': 'agent_skill/assets_and_templates.md'
+  - '理论与架构':
+    - '领域定位':
+      - '研究前沿与痛点': 'theory/field_landscape.md'
+      - '开源生态与边界': 'theory/ecosystem_and_positioning.md'
+    - '全厂氚燃料循环动力学模型':
+      - '状态空间与堆型拓扑': 'theory/fuel_cycle_modeling.md'
+      - '刚性求解与逆向优化': 'theory/inverse_optimization.md'
+      - '脉冲调度与全局敏度': 'theory/foc_and_sensitivity.md'
+      - '质量审计与语义本体': 'theory/auditing_and_ontology.md'
+    - '多尺度联合仿真':
+      - 'theory/cosim/index.md'
+      - '离线查表协同': 'theory/cosim_offline_table.md'
+      - '在线步进协同': 'theory/cosim_online_step.md'
+      - '参数注入协同': 'theory/cosim_parameter_injection.md'
+    - '软件工程设计':
+      - '微内核与 DAG 编排': 'theory/software_engineering.md'
+      - '仓储、可视与报告': 'theory/data_storage_and_reporting.md'
+      - '安全沙箱与 Agent 闭环': 'theory/platform_services_and_agent.md'
+  - '验证与基准':
+    - '三层 V&V 体系总览': 'benchmarks/overview.md'
+    - '数学验证与收敛阶报告': 'benchmarks/verification_convergence.md'
+    - 'V&V 规范与 SQA 追溯矩阵': 'benchmarks/sqa_traceability.md'
+    - 'Layer 1：权威文献 0D 复现':
+      - 'Abdou2021_DEMO': 'benchmarks/abdou_2021_demo.md'
+      - 'JIN2026_CFEDR': 'benchmarks/jin_2026_cfedr.md'
+      - 'Meschini2023_ARC': 'benchmarks/meschini_2023_arc.md'
+    - 'Layer 2：跨平台 0D 与工作流对标':
+      - '四方单次 0D 综合矩阵': 'benchmarks/cross_platform.md'
+      - '三大工程工作流对标': 'benchmarks/cross_platform_workflows.md'
+      - '工程能力矩阵与选型指南': 'benchmarks/cross_platform_selection.md'
+    - 'Layer 3：全厂多尺度协同基准':
+      - '专题 1：Wang 2022 ISS (h2iso)': 'benchmarks/cosim_h2iso_wang2022.md'
+      - '专题 2：Shimada 2024 偏滤器 (FESTIM/TMAP8)': 'benchmarks/cosim_divertor_shimada2024.md'
+      - '专题 3：Zhang 2026 I-ISS (DWSIM 9.0.5)': 'benchmarks/cosim_dwsim_zhang2026.md'
+  - '参考与社区':
+    - '协议与 API 参考':
+      - 'CLI 机器可读协议字典': 'reference/cli_reference.md'
+      - 'Schema 2.0 完整规约': 'reference/schema_2_0_spec.md'
+      - 'Schema 2.0 自动生成字典': 'reference/schema_auto_dictionary.md'
+      - 'Python API 参考': 'reference/python_api.md'
+      - '四级自愈树与诊断屏障': 'reference/self_healing_tree.md'
+      - '单位制与多同位素规范': 'reference/units_and_nomenclature.md'
+      - '物性参数溯源参考': 'reference/material_properties.md'
+    - '排错与发布':
+      - '开发者与治理指南': 'about/developer_guide.md'
+      - '常见问题与排错手册': 'reference/troubleshooting.md'
+      - '发布说明与更新日志': 'about/changelog.md'
+      - '学术引用、贡献与协议': 'about/community.md'

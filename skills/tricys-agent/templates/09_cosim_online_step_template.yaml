@@ -19,6 +19,7 @@ model:
   modelName: "${MODEL_NAME}"
 
 scenario:
+  time_base: "second"
   startTime: 0.0
   stopTime: ${STOP_TIME}
   stepSize: ${EXCHANGE_STEP_SIZE}                       # 宏观数据交换通信步长
@@ -31,8 +32,8 @@ task:
   subsystems:
     - target: "${TARGET_SUBMODEL}"                      # 例如: CFEDR.I_ISS
       instance: "${INSTANCE_NAME}"                     # 例如: i_iss
-      solver: "${ONLINE_SOLVER}"                       # 例如: "aspen_plus", "fmu", "custom_step"
-      handler_module: "${HANDLER_MODULE_PATH}"         # 在线步进处理器模块
+      solver: "${ONLINE_SOLVER}"                       # 例如: "festim", "fmu", "custom_step"
+      handler_script_path: "${HANDLER_SCRIPT_PATH}"    # 在线步进处理器脚本路径 (亦支持 handler_module)
       handler_function: "${HANDLER_CLASS_NAME}"
       params:
         ${ONLINE_SOLVER_PARAMS}
@@ -50,7 +51,4 @@ task:
 visualizer:
   enabled: true
   launch_on_finish: false
-  report:
-    enabled: true
-    title: "TRICYS 聚变堆多物理场协同仿真评估报告 (在线步进模式)"
-    formats: ["markdown", "docx", "pdf"]
+  # 注: cosim 任务当前不适用内置 report 模板（AnalysisReportPlugin 会自动跳过），结果通过 HDF5 看板与 auditor_report.json 检视

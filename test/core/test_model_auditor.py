@@ -200,3 +200,57 @@ end RawPlant;
     finally:
         if os.path.exists(tmp_mo):
             os.remove(tmp_mo)
+
+
+def test_auditor_accepts_uniform_fixed_seconds_and_checks_ssp_and_frozen(
+    tmp_path: Path,
+):
+    """Tests uniform Constants.Seconds_per_hour=3600 acceptance, SSP zero-equation check, and FROZEN.md guard."""
+    mo_ssp = tmp_path / "FixedSecSSP.mo"
+    mo_ssp.write_text(
+        """package FixedSec
+  record Constants
+    constant Real Seconds_per_hour = 3600;
+  end Constants;
+
+  model SDS
+    Real inventory(unit="g", start=6100, fixed=true);
+    parameter Real Decay(unit="1/h") = 6.4e-6;
+    Real decay_rate(unit="g/h");
+    Modelica.Blocks.Interfaces.RealInput inflow;
+    Modelica.Blocks.Interfaces.RealOutput outflow;
+  equation
+    der(inventory) = (inflow - inventory * Decay) / Constants.Seconds_per_hour;
+    decay_rate = inventory * Decay;
+    outflow = 0.0;
+  end SDS;
+
+  model Cycle_SSP
+    SDS sds;
+  equation
+    connect(sds.outflow, sds.inflow);
+  end Cycle_SSP;
+
+  model Cycle_NonSSP
+    SDS sds;
+    Real extra;
+  equation
+    extra = sds.inventory;
+  end Cycle_NonSSP;
+end FixedSec;
+""",
+        encoding="utf-8",
+    )
+
+    rep_ssp = review_model(mo_ssp, "FixedSec.Cycle_SSP", profile="ssp")
+    assert rep_ssp.status == "PASS"
+    assert {f.code for f in rep_ssp.findings} == {"TIME_SCALE_FIXED_SECONDS"}
+
+    rep_nonssp = review_model(mo_ssp, "FixedSec.Cycle_NonSSP", profile="ssp")
+    assert rep_nonssp.status == "WARNING"
+    assert "SSP_TOP_LEVEL_EQUATION" in {f.code for f in rep_nonssp.findings}
+
+    # Add FROZEN.md sibling marker
+    (tmp_path / "FROZEN.md").write_text("# Frozen\n", encoding="utf-8")
+    rep_frozen = review_model(mo_ssp, "FixedSec.Cycle_SSP", profile="ssp")
+    assert "FROZEN_BASELINE_MODEL" in {f.code for f in rep_frozen.findings}

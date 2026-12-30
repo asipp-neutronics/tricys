@@ -8,6 +8,3 @@
 	path = tricys_goview
 	url = https://github.com/couuas/tricys_goview.git
 	branch = main
-[submodule "tricys_benchmarks"]
-	path = tricys_benchmarks
-	url = https://github.com/couuas/tricys_benchmarks.git

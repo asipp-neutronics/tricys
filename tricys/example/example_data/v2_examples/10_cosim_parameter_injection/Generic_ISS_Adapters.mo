@@ -1,5 +1,5 @@
 package Generic_ISS_Adapters
-  "Multi-Component and 3LC Adapters for Generic_ISS Hydrogen Isotope Separation System"
+  "Multi-Component and Scalar Confinement Adapters for Generic_ISS Hydrogen Isotope Separation System"
 
   // ========================================================================
   // 1. 多组分 5D/6D 适配器外壳 (Multi-Component 5D/6D Adapter Shells)
@@ -200,11 +200,11 @@ package Generic_ISS_Adapters
 
 
   // ========================================================================
-  // 3-Level Confinement (3LC) 标量氚流适配器 (针对 CFEDR_3LC 系统)
-  // 将 1 维标量纯氚质量流量 (g/h) 映射为 6 维分子流 [H2..T2] 并实现三级包容安全审计
+  // Multi-Level Confinement 标量氚流适配器 (针对标量氚流与多层包容系统)
+  // 将 1 维标量纯氚质量流量 (g/h) 映射为 6 维分子流 [H2..T2] 并实现多层包容安全审计
   // ========================================================================
 
-  model ISS_I_3LC_Adapter "ISS-I 高保真 0-D 物理核心适配器 (针对 CFEDR_3LC 标量氚流与三级包容系统)"
+  model ISS_I_Scalar_Adapter "ISS-I 高保真 0-D 物理核心适配器 (针对标量氚流与多层包容系统)"
     // 外部标量氚质量流率端口 (g/h)
     Modelica.Blocks.Interfaces.RealInput from_TEP "来自 TEP 排气净化进料 (g/h 纯氚当量)"
       annotation(Placement(transformation(extent={{-120,-10},{-100,10}})));
@@ -274,10 +274,10 @@ package Generic_ISS_Adapters
     inv_HT = core.total_inventory[3]*(MW_T/MW[3]);
     inv_HTO = 0.0;
     decay_rate = inventory * Decay;
-  end ISS_I_3LC_Adapter;
+  end ISS_I_Scalar_Adapter;
 
 
-  model ISS_O_3LC_Adapter "ISS-O 高保真 0-D 物理核心适配器 (针对 CFEDR_3LC 标量氚流与三级包容系统)"
+  model ISS_O_Scalar_Adapter "ISS-O 高保真 0-D 物理核心适配器 (针对标量氚流与多层包容系统)"
     // 外部标量氚质量流率端口 (g/h)
     Modelica.Blocks.Interfaces.RealInput from_CPS_PFC "来自 CPS_PFC 进料 (g/h 纯氚当量)"
       annotation(Placement(transformation(extent={{-120,40},{-100,60}})));
@@ -361,6 +361,6 @@ package Generic_ISS_Adapters
     inv_HT = core.total_inventory[3]*(MW_T/MW[3]);
     inv_HTO = 0.0;
     decay_rate = inventory * Decay;
-  end ISS_O_3LC_Adapter;
+  end ISS_O_Scalar_Adapter;
 
 end Generic_ISS_Adapters;

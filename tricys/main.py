@@ -171,6 +171,13 @@ def main() -> None:
         "--json", action="store_true", help="Output results in JSON format."
     )
     inspect_sub.add_argument(
+        "--aux-file",
+        dest="aux_files",
+        action="append",
+        default=[],
+        help="Ordered auxiliary/prerequisite .mo file to load before package_path (repeatable).",
+    )
+    inspect_sub.add_argument(
         "-o", "--output", type=str, default=None, help="Save JSON output to file."
     )
 
@@ -180,6 +187,25 @@ def main() -> None:
     )
     review_sub.add_argument("package_path", type=str, help="Path to package.mo file.")
     review_sub.add_argument("model_name", type=str, help="Qualified model name.")
+    review_sub.add_argument(
+        "--aux-file",
+        dest="aux_files",
+        action="append",
+        default=[],
+        help="Ordered auxiliary/prerequisite .mo file to load before package_path (repeatable).",
+    )
+    review_sub.add_argument(
+        "--profile",
+        type=str,
+        choices=["standard", "ssp"],
+        default="standard",
+        help="Review profile: 'standard' (default) or 'ssp' (enforces zero-equation top-level connect-only topology).",
+    )
+    review_sub.add_argument(
+        "--omc-check",
+        action="store_true",
+        help="Run live OpenModelica checkModel() compiler gate in addition to static audit.",
+    )
     review_sub.add_argument(
         "--json", action="store_true", help="Output audit report in JSON format."
     )
@@ -454,7 +480,11 @@ def main() -> None:
             if action == "inspect":
                 from tricys.core.introspect import introspect_model
 
-                res = introspect_model(main_args.package_path, main_args.model_name)
+                res = introspect_model(
+                    main_args.package_path,
+                    main_args.model_name,
+                    aux_files=getattr(main_args, "aux_files", None),
+                )
                 json_str = res.to_json(indent=2)
                 if getattr(main_args, "output", None):
                     Path(main_args.output).write_text(json_str, encoding="utf-8")
@@ -466,8 +496,13 @@ def main() -> None:
             elif action == "review":
                 from tricys.core.model_auditor import ModelAuditor
 
-                auditor = ModelAuditor(main_args.package_path, main_args.model_name)
-                report = auditor.audit()
+                auditor = ModelAuditor(
+                    main_args.package_path,
+                    main_args.model_name,
+                    aux_files=getattr(main_args, "aux_files", None),
+                    profile=getattr(main_args, "profile", "standard"),
+                )
+                report = auditor.audit(omc_check=getattr(main_args, "omc_check", False))
                 patch_str = auditor.generate_remediation_patch(report.findings)
 
                 if getattr(main_args, "apply_patch", False) and patch_str:

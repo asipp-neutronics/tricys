@@ -225,7 +225,7 @@ explicit_pipeline_dict = compile_v2_to_explicit_pipeline(v2_config_dict)
 
 ## ⚛️ 3. 强类型数据契约与开放扩展字段 (Typed Context & Open Payloads)
 
-为彻底根除 Agent 面对弱类型字典产生的“字段名幻觉”，TRICYS 在 [tricys.workflow.context](file:///d:/Administrator/Documents/Github/tricys/tricys/workflow/context.py) 中引入强类型数据契约，并遵循**开闭原则（Open-Closed Principle）**保留了分层动态扩展字段：
+为彻底根除 Agent 面对弱类型字典产生的“字段名幻觉”，TRICYS 在 `tricys/workflow/context.py` 中引入强类型数据契约，并遵循**开闭原则（Open-Closed Principle）**保留了分层动态扩展字段：
 
 ### 3.1 任务结果强类型契约 `SimulationJobResult`
 ```python
@@ -271,7 +271,7 @@ class PipelineContext:
 
 ## 🌌 4. 聚变物理语义总线与跨模型泛化词典 (Physics Semantic Bus)
 
-不同聚变堆 Modelica 模型中变量命名千差万别（如 `sds.inventory` vs `Cycle_3LC.sds.inventory` vs `sds.I[1]`）。TRICYS 内置基于 [example_glossary.csv](file:///d:/Administrator/Documents/Github/tricys/tricys/example/example_data/example_glossary/example_glossary.csv) 的 **26 个跨模型泛化物理概念词典**，并在 [tricys.core.semantic](file:///d:/Administrator/Documents/Github/tricys/tricys/core/semantic.py) 中提供透明解析。
+不同聚变堆 Modelica 模型中变量命名千差万别（如 `sds.inventory` vs `Plant.sds.inventory` vs `sds.I[1]` vs `comp11_Storage.inventory`）。TRICYS 内置基于 `tricys/example/example_data/example_glossary/example_glossary.csv` 的 **跨模型泛化物理概念词典**，并在 `tricys/core/semantic.py` 中提供透明解析。
 
 ### 4.1 常用跨模型泛化物理变量标准表
 
@@ -326,7 +326,7 @@ class MyAuditorPlugin(PostprocessPlugin):
 
 ## 🔀 5. 声明式 I/O 契约与 DAG 自动拓扑排序 (Auto-DAG)
 
-为了消除 Agent 人工排定插件执行顺序的心理负担，[PipelineBuilder](file:///d:/Administrator/Documents/Github/tricys/tricys/workflow/builder.py) 内置了**稳定拓扑排序算法（Kahn's Algorithm）**。
+为了消除 Agent 人工排定插件执行顺序的心理负担，`PipelineBuilder`（`tricys/workflow/builder.py`）内置了**稳定拓扑排序算法（Kahn's Algorithm）**。
 
 ### 5.1 插件声明契约
 插件只需声明输入依赖与产出标识：
@@ -350,7 +350,7 @@ postprocessing:
 
 ## 🧪 6. 毫秒级内存 Mock 验证沙箱与脚手架 (Fast Feedback & CLI)
 
-为了避免 Agent 每次编写完插件都要花费几十秒驱动真实 OpenModelica 编译仿真，TRICYS 提供了纯内存测试沙箱 [tricys.workflow.testing](file:///d:/Administrator/Documents/Github/tricys/tricys/workflow/testing.py) 与 CLI 工具：
+为了避免 Agent 每次编写完插件都要花费几十秒驱动真实 OpenModelica 编译仿真，TRICYS 提供了纯内存测试沙箱 `tricys/workflow/testing.py` 与 CLI 工具：
 
 ### 6.1 CLI 快速脚手架生成
 ```bash
@@ -386,25 +386,28 @@ assert mock_ctx.metadata["audit_status"] == "PASSED"
 version: "2.0"
 
 model:
-  fileName: "skills/tricys-agent/CFEDR_2870_3lc_ssp.mo"
-  modelName: "CFEDR_3LC.Cycle_3LC"
+  fileName: "tricys/example/example_data/example_model_single/example_model.mo"
+  modelName: "example_model.Cycle"
 
 scenario:
-  stopTime: 20000.0
-  stepSize: 10.0
+  stopTime: 2000.0
+  stepSize: 1.0
   method: "dassl"
 
 task:
   type: "simulate"
   parameters:
-    t_DD_end: 0.0
+    blanket.TBR: 1.15
   metrics:
-    Min_Storage: { source: "sds.inventory", evaluate: "min" }
+    Min_Storage:
+      source: "sds.I[1]"
+      evaluate: "min"
 
 plugins:
   postprocess:
     - script: "plugins/tritium_self_sufficiency_auditor.py"
-      params: { alert_valley_inventory_g: 800.0 }
+      params:
+        alert_valley_inventory_g: 800.0
 ```
 
 ### 范本 B：模式 2 —— 纯显式编排式（Pure Pipeline IR）
@@ -416,11 +419,11 @@ pipeline:
   preprocessing:
     - name: "setup"
       params:
-        package_path: "skills/tricys-agent/CFEDR_2870_3lc_ssp.mo"
-        model_name: "CFEDR_3LC.Cycle_3LC"
+        package_path: "tricys/example/example_data/example_model_single/example_model.mo"
+        model_name: "example_model.Cycle"
         task_type: "simulate"
         parameters:
-          t_DD_end: 0.0
+          blanket.TBR: 1.15
 
   simulation:
     name: "standard"

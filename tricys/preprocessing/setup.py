@@ -112,6 +112,31 @@ class SimulationSetupPlugin(PreprocessPlugin):
         context.package_path = os.path.abspath(isolated_package_path)
         context.set_metadata("isolated_workspace", workspace)
 
+        # Isolate ordered auxiliary/prerequisite Modelica files if declared
+        raw_aux = (
+            context.config.get("paths", {}).get("aux_files")
+            or context.config.get("model", {}).get("aux_files")
+            or []
+        )
+        if raw_aux:
+            isolated_aux: List[str] = []
+            for af in raw_aux:
+                src_af = str(af)
+                if not os.path.isabs(src_af) and context.base_dir:
+                    src_af = os.path.abspath(os.path.join(context.base_dir, src_af))
+                if not os.path.exists(src_af):
+                    raise FileNotFoundError(
+                        f"Auxiliary Modelica file not found: {src_af}"
+                    )
+                dst_af = os.path.join(workspace, os.path.basename(src_af))
+                shutil.copy(src_af, dst_af)
+                isolated_aux.append(os.path.abspath(dst_af))
+            context.set_metadata("aux_files", isolated_aux)
+            context.config.setdefault("paths", {})["aux_files"] = isolated_aux
+            logger.info(
+                f"Isolated {len(isolated_aux)} auxiliary Modelica file(s) into workspace"
+            )
+
     def _expand_simulation_jobs(self, context: PipelineContext) -> None:
         if context.jobs:
             logger.debug("Simulation jobs already generated in context, skipping")
@@ -120,6 +145,48 @@ class SimulationSetupPlugin(PreprocessPlugin):
         # Explicit parameter injection (Pure Pipeline Mode priority)
         if self.parameters is not None:
             task_type = (self.task_type or "simulate").lower()
+            if task_type == "sensitivity" and isinstance(self.parameters, dict):
+                task_cfg = context.config.get("task", {})
+                if not isinstance(task_cfg, dict):
+                    task_cfg = {}
+                method = str(
+                    self.params.get("sampling_method")
+                    or self.params.get("method")
+                    or task_cfg.get("method", "sobol")
+                ).lower()
+                sample_n = int(
+                    self.params.get("samples")
+                    if self.params.get("samples") is not None
+                    else task_cfg.get("samples", 64)
+                )
+                calc_second_order = bool(
+                    self.params.get("calc_second_order")
+                    if "calc_second_order" in self.params
+                    else task_cfg.get("calc_second_order", False)
+                )
+                seed = (
+                    self.params.get("seed")
+                    if "seed" in self.params
+                    else task_cfg.get("seed")
+                )
+                engine = SamplingEngine(
+                    specs=self.parameters,
+                    method=method,
+                    sample_n=sample_n,
+                    calc_second_order=calc_second_order,
+                    seed=seed,
+                )
+                jobs = engine.generate_jobs()
+                context.jobs = jobs
+                context.set_metadata("sampling_method", engine.method)
+                if engine.is_statistical() and engine.problem:
+                    context.set_metadata("sampling_problem", engine.problem)
+                context.set_metadata("total_jobs", len(jobs))
+                logger.info(
+                    f"Generated {len(jobs)} sensitivity sampling job(s) from explicit parameters "
+                    f"(method: {engine.method})"
+                )
+                return
             if isinstance(self.parameters, dict):
                 # Check if dictionary contains sweep lists, e.g. {"Cycle.sds.V": [1.2, 1.5]}
                 has_list_values = any(

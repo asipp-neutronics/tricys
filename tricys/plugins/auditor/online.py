@@ -9,6 +9,7 @@ from typing import Any
 
 from tricys.online_cosim.oms_runtime import OmsSystemRuntime
 from tricys.plugins.auditor.offline import AuditorConfig
+from tricys.plugins.safety_plugin import MassBalanceViolationError
 
 
 @dataclass(slots=True)
@@ -52,6 +53,26 @@ class OnlineGlobalAuditor:
         self.cum_decay_bindings: list[tuple[str, str]] = []
         self._initialized = False
         self._configured = False
+        self.degraded_intervals: list[dict[str, Any]] = []
+        self.max_component_local_error_g: float = 0.0
+
+    def record_degraded_step(
+        self, time_h: float, dt_h: float, component_name: str = ""
+    ) -> None:
+        """Records a degraded shadow-FMU fallback macro-step in the structured audit trail."""
+        self.degraded_intervals.append(
+            {
+                "component": component_name,
+                "start_time_h": float(time_h),
+                "end_time_h": float(time_h + dt_h),
+            }
+        )
+
+    def record_component_local_error(self, local_error_g: float) -> None:
+        """Tracks component-scale local mass residual alongside global plant closure."""
+        self.max_component_local_error_g = max(
+            self.max_component_local_error_g, abs(float(local_error_g))
+        )
 
     def initialize(
         self,
@@ -151,6 +172,11 @@ class OnlineGlobalAuditor:
     def _register_variables(self, instance_name: str, variables: list[str]) -> None:
         for var_name in variables:
             full_name = f"{instance_name}.{var_name}"
+            if any(
+                fnmatch.fnmatch(full_name, ex) or fnmatch.fnmatch(var_name, ex)
+                for ex in self.config.exclude_patterns
+            ):
+                continue
 
             if any(
                 fnmatch.fnmatch(full_name, p) for p in self.config.inventory_patterns
@@ -316,18 +342,37 @@ class OnlineGlobalAuditor:
         system_name: str = "default",
         processor_inventory: float = 0.0,
         processor_decay_rate: float = 0.0,
+        processor_release_rate: float = 0.0,
     ) -> None:
-        """Run the mass balance tracking for one step."""
+        """Run the mass balance tracking for one step.
+
+        All processor_decay_rate / processor_release_rate inputs follow the online
+        g/h contract; FMU rate bindings are scaled explicitly according to
+        ``config.time_unit`` vs ``config.rate_time_unit`` (matching offline.py).
+        """
         if not self.config.enabled or not self._configured:
             return
 
-        src_rate = self._sum_bindings(oms_runtime, system_name, self.src_bindings)
-        burn_rate = self._sum_bindings(oms_runtime, system_name, self.burn_bindings)
-        leak_rate = self._sum_bindings(oms_runtime, system_name, self.leak_bindings)
-        decay_rate = (
-            self._sum_bindings(oms_runtime, system_name, self.decay_bindings)
-            + processor_decay_rate
+        # OnlineGlobalAuditor integrates over dt in hours (dt_slow_h).
+        # Convert FMU rate bindings to g/h according to config.rate_time_unit;
+        # processor_decay_rate / processor_release_rate are already normalized to g/h.
+        rate_u = str(getattr(self.config, "rate_time_unit", "h") or "h").strip().lower()
+        fmu_rate_scale = 3600.0 if rate_u in ("s", "sec", "second", "seconds") else 1.0
+
+        src_rate = (
+            self._sum_bindings(oms_runtime, system_name, self.src_bindings)
+            * fmu_rate_scale
         )
+        burn_rate = (
+            self._sum_bindings(oms_runtime, system_name, self.burn_bindings)
+            * fmu_rate_scale
+        )
+        leak_rate = self._sum_bindings(
+            oms_runtime, system_name, self.leak_bindings
+        ) * fmu_rate_scale + float(processor_release_rate)
+        decay_rate = self._sum_bindings(
+            oms_runtime, system_name, self.decay_bindings
+        ) * fmu_rate_scale + float(processor_decay_rate)
 
         # Trapezoidal integration
         if hasattr(self, "_prev_rates"):
@@ -426,7 +471,7 @@ class OnlineGlobalAuditor:
             logger.debug(
                 f"AUDIT FAIL DETAILS: sum_sources={self.state.cumulative_sources:.4f}, sum_burn={self.state.cumulative_burn:.4f}"
             )
-            raise RuntimeError(
+            raise MassBalanceViolationError(
                 f"Global mass balance error ({self.state.mass_error:.4f} g) exceeds safety threshold of {self.config.kill_threshold_g:.1f} g. Simulation terminated."
             )
 
@@ -490,6 +535,9 @@ class OnlineGlobalAuditor:
             "cumulative_decay": float(total_decay),
             "expected_final_mass": float(expected_mass),
             "mass_balance_error": float(self.state.mass_error),
+            "max_component_local_error_g": float(self.max_component_local_error_g),
+            "degraded_intervals": list(self.degraded_intervals),
+            "degraded_step_count": len(self.degraded_intervals),
             "discovered_inventory_vars": [
                 f"{comp}.{var}" for comp, var in self.inv_bindings
             ],

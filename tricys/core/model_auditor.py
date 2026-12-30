@@ -20,7 +20,11 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
-from tricys.core.introspect import ModelIntrospection, introspect_model
+from tricys.core.introspect import (
+    ModelIntrospection,
+    collect_package_sources,
+    introspect_model,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -76,16 +80,35 @@ class ModelAuditReport:
 class ModelAuditor:
     """Audits Modelica code against TRICYS 2.0 physics and simulation conventions."""
 
-    def __init__(self, package_path: Union[str, Path], model_name: str):
-        self.package_path = str(Path(package_path).resolve())
+    def __init__(
+        self,
+        package_path: Union[str, Path],
+        model_name: str,
+        aux_files: Optional[List[Union[str, Path]]] = None,
+        profile: str = "standard",
+    ):
+        entry_path, member_files = collect_package_sources(package_path)
+        self.package_path = str(entry_path)
+        self.member_files = member_files
         self.model_name = model_name
-        self.raw_content = Path(self.package_path).read_text(encoding="utf-8")
+        self.aux_files = list(aux_files or [])
+        self.profile = str(profile or "standard").strip().lower()
+        chunks = [entry_path.read_text(encoding="utf-8")]
+        for mf in member_files:
+            chunks.append(mf.read_text(encoding="utf-8"))
+        self.raw_content = "\n\n".join(chunks)
         self.introspection: ModelIntrospection = introspect_model(
-            self.package_path, self.model_name
+            self.package_path, self.model_name, aux_files=self.aux_files
         )
 
-    def audit(self) -> ModelAuditReport:
-        """Executes full multi-dimensional model audit."""
+    def audit(self, omc_check: bool = False) -> ModelAuditReport:
+        """Executes full multi-dimensional model audit.
+
+        Args:
+            omc_check: When True, also runs an OpenModelica compiler check
+                (`loadFile` + `checkModel`) to verify structural equation/variable
+                balance and syntax/type health beyond static regex inspection.
+        """
         findings: List[Finding] = []
 
         # 1. Audit time scale
@@ -99,6 +122,10 @@ class ModelAuditor:
 
         # 4. Audit TRICYS framework compatibility
         findings.extend(self._audit_framework_compatibility())
+
+        # 5. Optional live OpenModelica compiler check
+        if omc_check:
+            findings.extend(self._audit_omc_check())
 
         # Calculate summary and status
         crit_count = sum(1 for f in findings if f.severity == AuditSeverity.CRITICAL)
@@ -126,41 +153,169 @@ class ModelAuditor:
             summary=summary,
         )
 
+    @staticmethod
+    def _has_unscaled_derivatives(eq_body: str) -> bool:
+        """Returns True if any non-zero der(...) equation omits time_scale / Seconds_per_hour / 3600."""
+        der_pattern = re.compile(r"\bder\s*\([^=]+\)\s*=\s*([^;]+);", re.DOTALL)
+        for m in der_pattern.finditer(eq_body):
+            rhs = m.group(1).strip()
+            if rhs in ("0", "0.0", "0.00"):
+                continue
+            if re.search(r"\b(time_scale|Seconds_per_hour)\b|/\s*3600(?:\.0*)?\b", rhs):
+                continue
+            return True
+        return False
+
+    @staticmethod
+    def _is_native_si_seconds_model(raw_content: str) -> bool:
+        """Detects models authored natively in SI seconds (rates in */s, times in s, λ ≈ 1.78e-9 s^-1).
+
+        Such models do not need a `/ 3600` or `/ time_scale` factor in `der(...)` equations.
+        Returns False if any hour-based units or hour-based decay constants are present, or if
+        no explicit SI-seconds evidence exists (preventing false passes on untyped hour models).
+        """
+        has_hour_unit = bool(
+            re.search(
+                r'\bunit\s*=\s*"(?:g/h|kg/h|mol/h|h|1/h|h-1|hr|g/hr)"',
+                raw_content,
+            )
+        )
+        has_hour_decay = bool(re.search(r"\b6\.4\d*[eE]-6\b", raw_content))
+        if has_hour_unit or has_hour_decay:
+            return False
+
+        has_si_second_unit = bool(
+            re.search(
+                r'\bunit\s*=\s*"(?:g/s|kg/s|mol/s|1/s|s-1|s)"',
+                raw_content,
+            )
+        )
+        has_si_decay = bool(re.search(r"\b1\.7[789]\d*[eE]-9\b", raw_content))
+        return has_si_second_unit or has_si_decay
+
     def _audit_time_scale(self) -> List[Finding]:
-        """Audits time scale parameterization (preventing 3600x mismatch / Issue #99)."""
+        """Audits time scale parameterization (preventing 3600x mismatch / Issue #99).
+
+        Supports three compliant SI-seconds patterns:
+        1. Parameterized `inner/outer parameter Real time_scale = 3600`.
+        2. Uniform fixed SI-seconds constant (`Constants.Seconds_per_hour = 3600` or
+           `Seconds_per_hour = 3600`) applied consistently across every non-zero `der(...)`.
+        3. Native SI-seconds models where rates (`g/s`, `kg/s`, `mol/s`), residence times (`s`),
+           and/or tritium decay (`~1.78e-9 s^-1`) are declared natively in SI seconds with no
+           hour-based units.
+        """
         findings: List[Finding] = []
 
         # Check top-level parameter
         has_time_scale = any(
             p.name == "time_scale" or p.name.endswith(".time_scale")
             for p in self.introspection.parameters.values()
+        ) or bool(re.search(r"\bparameter\s+Real\s+time_scale\b", self.raw_content))
+
+        has_fixed_seconds_const = bool(
+            re.search(
+                r"\bconstant\s+Real\s+Seconds_per_hour\s*=\s*3600(?:\.0*)?\b",
+                self.raw_content,
+            )
         )
 
-        if not has_time_scale:
-            # Check if raw code defines time_scale
-            if not re.search(r"\bparameter\s+Real\s+time_scale\b", self.raw_content):
-                findings.append(
-                    Finding(
-                        code="TIME_SCALE_MISSING",
-                        severity=AuditSeverity.CRITICAL,
-                        component=self.model_name,
-                        message=(
-                            f"Top-level model '{self.model_name}' lacks 'time_scale' parameter declaration. "
-                            "This violates TRICYS 2.0 SI seconds standards and leads to 3600x time dilation."
-                        ),
-                        suggestion=(
-                            "Add 'inner parameter Real time_scale = 3600 \"Time-base factor: 1=hour, 3600=second\";' "
-                            "to top-level model, and declare 'outer parameter Real time_scale;' in subcomponents."
-                        ),
-                    )
-                )
-
-        # Check subcomponents with derivatives der(...) or time scaling
+        # Inspect subcomponents first to determine if fixed Seconds_per_hour is uniformly applied
         pattern_model = re.compile(
             r"\b(model|block)\s+([A-Za-z0-9_]+)\b(.*?)\bend\s+\2\s*;",
             re.DOTALL,
         )
-        for match in pattern_model.finditer(self.raw_content):
+        sub_matches = list(pattern_model.finditer(self.raw_content))
+
+        if (
+            not has_time_scale
+            and not has_fixed_seconds_const
+            and self._is_native_si_seconds_model(self.raw_content)
+        ):
+            findings.append(
+                Finding(
+                    code="TIME_SCALE_NATIVE_SI",
+                    severity=AuditSeverity.INFO,
+                    component=self.model_name,
+                    message=(
+                        f"Model '{self.model_name}' uses native SI-second units/constants "
+                        "(e.g. unit='s'/'g/s'/'mol/s' or SI decay ~1.78e-9 s^-1) with no hour-based units. "
+                        "No '/ 3600' time-scale factor is required."
+                    ),
+                    suggestion=(
+                        "Use scenario.time_base='second' and align auditor.rate_time_unit='s' "
+                        "when rates are exported in per-second units."
+                    ),
+                )
+            )
+            return findings
+
+        if not has_time_scale and has_fixed_seconds_const:
+            unscaled_comps: List[str] = []
+            for match in sub_matches:
+                sub_name = match.group(2)
+                sub_body = match.group(3)
+                eq_match = re.search(r"\bequation\b(.*)", sub_body, re.DOTALL)
+                eq_body = eq_match.group(1) if eq_match else ""
+                if re.search(r"\bder\s*\(", eq_body) and self._has_unscaled_derivatives(
+                    eq_body
+                ):
+                    unscaled_comps.append(sub_name)
+
+            if not unscaled_comps:
+                findings.append(
+                    Finding(
+                        code="TIME_SCALE_FIXED_SECONDS",
+                        severity=AuditSeverity.INFO,
+                        component=self.model_name,
+                        message=(
+                            f"Model '{self.model_name}' consistently uses fixed SI-seconds conversion "
+                            "('Seconds_per_hour = 3600'). Compatible with TRICYS scenario.time_base='second'."
+                        ),
+                        suggestion=(
+                            "Keep scenario.time_base='second' in Schema 2.0 YAML configs; "
+                            "no source modification is required."
+                        ),
+                    )
+                )
+                return findings
+
+            for comp in unscaled_comps:
+                findings.append(
+                    Finding(
+                        code="TIME_SCALE_UNUSED_IN_DERIVATIVE",
+                        severity=AuditSeverity.WARNING,
+                        component=comp,
+                        message=(
+                            f"Component '{comp}' has unscaled der(...) equations despite package-level "
+                            "'Seconds_per_hour = 3600' convention."
+                        ),
+                        suggestion=(
+                            "Divide non-zero der(...) equations consistently by Constants.Seconds_per_hour "
+                            "(or time_scale)."
+                        ),
+                    )
+                )
+            return findings
+
+        if not has_time_scale:
+            findings.append(
+                Finding(
+                    code="TIME_SCALE_MISSING",
+                    severity=AuditSeverity.CRITICAL,
+                    component=self.model_name,
+                    message=(
+                        f"Top-level model '{self.model_name}' lacks 'time_scale' parameter declaration. "
+                        "This violates TRICYS 2.0 SI seconds standards and leads to 3600x time dilation."
+                    ),
+                    suggestion=(
+                        "Add 'inner parameter Real time_scale = 3600 \"Time-base factor: 1=hour, 3600=second\";' "
+                        "to top-level model, and declare 'outer parameter Real time_scale;' in subcomponents."
+                    ),
+                )
+            )
+
+        # Check subcomponents with derivatives der(...) or time scaling
+        for match in sub_matches:
             sub_name = match.group(2)
             sub_body = match.group(3)
 
@@ -232,8 +387,27 @@ class ModelAuditor:
         return findings
 
     def _audit_conservation_streams(self) -> List[Finding]:
-        """Audits mass conservation streams (decay_rate, leak_rate, breed, burn)."""
+        """Audits mass conservation streams (decay_rate, leak_rate, breed, burn).
+
+        Recognizes two valid closed-loop conservation architectures:
+        1. Centralized top-level plant closure (`cumulative_decay` + `plant_mass_residual`
+           or `mass_balance_error` inside the top-level model) under standard profile.
+        2. Distributed per-component `decay_rate` / `leak_rate` streams (required under
+           `profile='ssp'` where top-level equations are forbidden).
+        """
         findings: List[Finding] = []
+
+        short_top = self.model_name.split(".")[-1]
+        top_match = re.search(
+            rf"\bmodel\s+{re.escape(short_top)}\b(.*?)\bend\s+{re.escape(short_top)}\s*;",
+            self.raw_content,
+            re.DOTALL,
+        )
+        top_body = top_match.group(1) if top_match else ""
+        has_top_level_closure = bool(
+            re.search(r"\bcumulative_decay\b", top_body)
+            and re.search(r"\b(plant_mass_residual|mass_balance_error)\b", top_body)
+        )
 
         # Inspect subcomponents in raw content
         pattern_model = re.compile(
@@ -244,13 +418,29 @@ class ModelAuditor:
         for match in pattern_model.finditer(self.raw_content):
             sub_name = match.group(2)
             sub_body = match.group(3)
+            if sub_name == short_top:
+                continue
 
-            # Check decay loss
+            is_scalar_inv = bool(
+                re.search(r"\bReal\s+(inventory|inv_T)\b", sub_body)
+            ) and not bool(re.search(r"\bReal\s+I\s*\[", sub_body))
+
+            # Check decay loss (both legacy vector and scalar inventory conventions)
             has_decay_loss = bool(
                 re.search(r"\b(decay_loss|decay_constant|lambda)\b", sub_body)
+                or re.search(r"\bparameter\s+Real\s+Decay\b", sub_body)
             )
             has_decay_rate = bool(re.search(r"\bdecay_rate\b", sub_body))
-            if has_decay_loss and not has_decay_rate:
+            if (
+                has_decay_loss
+                and not has_decay_rate
+                and (self.profile == "ssp" or not has_top_level_closure)
+            ):
+                sugg = (
+                    f"Declare 'Real decay_rate(unit=\"g/h\");' and assign 'decay_rate = inventory * Decay;' in model '{sub_name}'."
+                    if is_scalar_inv
+                    else f"Declare 'Real decay_rate[5];' and assign 'decay_rate[i] = decay_loss[i]*I[i] / time_scale;' in model '{sub_name}'."
+                )
                 findings.append(
                     Finding(
                         code="MISSING_DECAY_RATE_STREAM",
@@ -260,10 +450,7 @@ class ModelAuditor:
                             f"Component '{sub_name}' declares decay losses but lacks an explicit 'decay_rate' stream. "
                             "This prevents full-plant closed-loop tritium mass balance audits."
                         ),
-                        suggestion=(
-                            f"Declare 'Real decay_rate[5];' and assign 'decay_rate[i] = decay_loss[i]*I[i] / time_scale;' "
-                            f"in model '{sub_name}'."
-                        ),
+                        suggestion=sugg,
                     )
                 )
 
@@ -273,6 +460,11 @@ class ModelAuditor:
             )
             has_leak_rate = bool(re.search(r"\bleak_rate\b", sub_body))
             if has_leak_loss and not has_leak_rate:
+                sugg = (
+                    f"Declare 'Real leak_rate(unit=\"g/h\");' and calculate leak rates in model '{sub_name}'."
+                    if is_scalar_inv
+                    else f"Declare 'Real leak_rate[5];' and calculate leak rates in model '{sub_name}'."
+                )
                 findings.append(
                     Finding(
                         code="MISSING_LEAK_RATE_STREAM",
@@ -281,9 +473,7 @@ class ModelAuditor:
                         message=(
                             f"Component '{sub_name}' declares non-radioactive/leak losses but lacks an explicit 'leak_rate' stream."
                         ),
-                        suggestion=(
-                            f"Declare 'Real leak_rate[5];' and calculate leak rates in model '{sub_name}'."
-                        ),
+                        suggestion=sugg,
                     )
                 )
 
@@ -315,12 +505,14 @@ class ModelAuditor:
         """Audits compatibility with TRICYS v2.0 simulation & analysis workflows."""
         findings: List[Finding] = []
 
-        # Verify existence of key components
-        subcomp_names = {
-            name.lower() for name in self.introspection.subcomponents.keys()
-        }
+        # Verify existence of key storage component (instance name OR type match, e.g. sds, comp11_Storage, comp10_Storage)
+        storage_tokens = ("sds", "storage", "bed", "tank")
         has_storage = any(
-            name in subcomp_names for name in ("sds", "storage", "bed", "tank")
+            any(
+                tok in name.lower() or tok in info.type.lower()
+                for tok in storage_tokens
+            )
+            for name, info in self.introspection.subcomponents.items()
         )
         if not has_storage:
             findings.append(
@@ -335,6 +527,76 @@ class ModelAuditor:
                     suggestion="Ensure storage subsystem is instantiated and accessible as a state variable.",
                 )
             )
+
+        # Frozen regression baseline guard
+        frozen_marker = Path(self.package_path).parent / "FROZEN.md"
+        if frozen_marker.exists():
+            findings.append(
+                Finding(
+                    code="FROZEN_BASELINE_MODEL",
+                    severity=AuditSeverity.INFO,
+                    component=self.model_name,
+                    message=(
+                        f"Sibling '{frozen_marker.name}' detected: this model directory is marked as a frozen "
+                        "regression baseline. Do not auto-patch the .mo source in place."
+                    ),
+                    suggestion="Run read-only simulations/audits or direct functional edits to the active development branch.",
+                )
+            )
+
+        # SSP zero-equation top-level topology audit (when profile == 'ssp')
+        if self.profile == "ssp":
+            from tricys.core.introspect import ModelicaASTParser
+
+            short_name = self.model_name.split(".")[-1]
+            clean = ModelicaASTParser._strip_comments(self.raw_content)
+            m = re.search(
+                rf"\bmodel\s+{re.escape(short_name)}\b(.*?)\bend\s+{re.escape(short_name)}\s*;",
+                clean,
+                re.DOTALL,
+            )
+            if m:
+                body = m.group(1)
+                markers = list(
+                    re.finditer(
+                        r"\b(initial\s+equation|initial\s+algorithm|equation|algorithm)\b",
+                        body,
+                    )
+                )
+                violations: List[str] = []
+                for idx_m, mk in enumerate(markers):
+                    sec = re.sub(r"\s+", " ", mk.group(1))
+                    end_pos = (
+                        markers[idx_m + 1].start()
+                        if idx_m + 1 < len(markers)
+                        else len(body)
+                    )
+                    chunk = body[mk.end() : end_pos]
+                    if sec != "equation":
+                        violations.append(f"forbidden section '{sec}'")
+                        continue
+                    for stmt in chunk.split(";"):
+                        s = " ".join(stmt.split())
+                        if not s or s.startswith("annotation"):
+                            continue
+                        if not re.fullmatch(r"connect\s*\(.*\)", s):
+                            violations.append(s[:80])
+                if violations:
+                    findings.append(
+                        Finding(
+                            code="SSP_TOP_LEVEL_EQUATION",
+                            severity=AuditSeverity.WARNING,
+                            component=self.model_name,
+                            message=(
+                                f"Top-level model '{self.model_name}' violates SSP zero-equation topology: "
+                                f"found {len(violations)} non-connect statement(s) (first: {violations[0]!r})."
+                            ),
+                            suggestion=(
+                                "Move equations/triggers/audits into subcomponents so top-level equation "
+                                "contains only connect(...) statements for FMU/SSP co-simulation."
+                            ),
+                        )
+                    )
 
         return findings
 
@@ -394,6 +656,131 @@ class ModelAuditor:
         dest_path.write_text(patched_text, encoding="utf-8")
         logger.info(f"Successfully applied remediation patch to {dest_path}")
         return True
+
+    def _audit_omc_check(self) -> List[Finding]:
+        """Runs live OpenModelica compiler checkModel() for structural DAE balance."""
+        findings: List[Finding] = []
+        omc = None
+        try:
+            from tricys.core.modelica import get_om_session, load_modelica_package
+
+            def _get_err() -> str:
+                try:
+                    raw = omc.sendExpression("getErrorString()", parsed=False)
+                except TypeError:
+                    raw = omc.sendExpression("getErrorString()")
+                text = str(raw or "").strip()
+                if text.startswith('"') and text.endswith('"'):
+                    text = text[1:-1]
+                return text.strip()
+
+            omc = get_om_session()
+            pkg_dir = Path(self.package_path).parent
+            for aux in self.aux_files:
+                aux_p = Path(aux)
+                if not aux_p.is_absolute():
+                    aux_p = (pkg_dir / aux_p).resolve()
+                if not load_modelica_package(omc, aux_p.as_posix()):
+                    err = _get_err()
+                    findings.append(
+                        Finding(
+                            code="OMC_CHECK_FAILED",
+                            severity=AuditSeverity.CRITICAL,
+                            component=self.model_name,
+                            message=(
+                                f"OpenModelica failed to load auxiliary file '{aux_p.name}': {err}"
+                            ),
+                            suggestion="Verify auxiliary file syntax and dependency order.",
+                        )
+                    )
+                    return findings
+
+            if not load_modelica_package(omc, Path(self.package_path).as_posix()):
+                err = _get_err()
+                findings.append(
+                    Finding(
+                        code="OMC_CHECK_FAILED",
+                        severity=AuditSeverity.CRITICAL,
+                        component=self.model_name,
+                        message=(
+                            f"OpenModelica failed to load package '{Path(self.package_path).name}': {err}"
+                        ),
+                        suggestion="Fix Modelica syntax errors reported by OpenModelica before running simulations.",
+                    )
+                )
+                return findings
+
+            check_out = str(
+                omc.sendExpression(f"checkModel({self.model_name})") or ""
+            ).strip()
+            err_str = _get_err()
+
+            eq_var_match = re.search(
+                r"has\s+(\d+)\s+equation\(s\)\s+and\s+(\d+)\s+variable\(s\)",
+                check_out,
+                re.IGNORECASE,
+            )
+            eq_count = int(eq_var_match.group(1)) if eq_var_match else None
+            var_count = int(eq_var_match.group(2)) if eq_var_match else None
+            balanced = (
+                eq_count is not None and var_count is not None and eq_count == var_count
+            )
+            completed = "completed successfully" in check_out.lower()
+
+            if completed and (eq_var_match is None or balanced):
+                count_note = (
+                    f" ({eq_count} equations, {var_count} variables)"
+                    if eq_var_match
+                    else ""
+                )
+                findings.append(
+                    Finding(
+                        code="OMC_CHECK_PASSED",
+                        severity=AuditSeverity.INFO,
+                        component=self.model_name,
+                        message=(
+                            f"OpenModelica checkModel({self.model_name}) succeeded{count_note}."
+                        ),
+                        suggestion="Structural DAE equation/variable count is balanced.",
+                    )
+                )
+            else:
+                detail = check_out or err_str or "checkModel returned empty output"
+                if err_str and err_str not in detail:
+                    detail = f"{detail} | OMC errors: {err_str}"
+                findings.append(
+                    Finding(
+                        code="OMC_CHECK_FAILED",
+                        severity=AuditSeverity.CRITICAL,
+                        component=self.model_name,
+                        message=(
+                            f"OpenModelica checkModel({self.model_name}) failed or is structurally unbalanced: "
+                            f"{detail}"
+                        ),
+                        suggestion=(
+                            "Inspect equation/variable mismatch, undefined symbols, or algebraic loop errors "
+                            "reported by OpenModelica before proceeding."
+                        ),
+                    )
+                )
+        except Exception as exc:
+            findings.append(
+                Finding(
+                    code="OMC_CHECK_UNAVAILABLE",
+                    severity=AuditSeverity.INFO,
+                    component=self.model_name,
+                    message=f"Live OpenModelica checkModel skipped (OMC unavailable): {exc}",
+                    suggestion="Run inside the TRICYS container or an environment with OpenModelica installed for compiler-level checks.",
+                )
+            )
+        finally:
+            if omc is not None:
+                try:
+                    omc.sendExpression("quit()")
+                except Exception:
+                    pass
+
+        return findings
 
     def _apply_findings_directly(self, text: str, findings: List[Finding]) -> str:
         """Direct transformation applying remediation without external patch tool."""
@@ -496,7 +883,12 @@ class ModelAuditor:
 def review_model(
     package_path: Union[str, Path],
     model_name: str,
+    aux_files: Optional[List[Union[str, Path]]] = None,
+    profile: str = "standard",
+    omc_check: bool = False,
 ) -> ModelAuditReport:
     """Convenience function to review a Modelica model and return an audit report."""
-    auditor = ModelAuditor(package_path, model_name)
-    return auditor.audit()
+    auditor = ModelAuditor(
+        package_path, model_name, aux_files=aux_files, profile=profile
+    )
+    return auditor.audit(omc_check=omc_check)

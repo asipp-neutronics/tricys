@@ -27,10 +27,12 @@ class LocalMassCompensatorWrapper(AbstractTrackProcessor):
         audit_indices: list[int] | None = None,
         in_ports: list[str] | None = None,
         out_ports: list[str] | None = None,
+        enforce_non_negative: bool = True,
     ):
         self.delegate = delegate
         self.deadband_g = deadband_g
         self.relaxation_time_h = relaxation_time_h
+        self.enforce_non_negative = bool(enforce_non_negative)
 
         self.audit_indices = audit_indices if audit_indices is not None else [0]
         self.in_ports = in_ports
@@ -40,6 +42,8 @@ class LocalMassCompensatorWrapper(AbstractTrackProcessor):
             idx: 0.0 for idx in self.audit_indices
         }
         self.last_inventory: dict[int, float] = {idx: 0.0 for idx in self.audit_indices}
+        self.last_local_error_g: float = 0.0
+        self.max_abs_local_error_g: float = 0.0
 
     def _get_delegate_inventories(self) -> dict[int, float]:
         if hasattr(self.delegate, "get_component_inventories"):
@@ -59,6 +63,8 @@ class LocalMassCompensatorWrapper(AbstractTrackProcessor):
             self.in_ports = lmc["in_ports"]
         if "out_ports" in lmc:
             self.out_ports = lmc["out_ports"]
+        if "enforce_non_negative" in lmc:
+            self.enforce_non_negative = bool(lmc["enforce_non_negative"])
 
         invs = self._get_delegate_inventories()
         for idx in self.audit_indices:
@@ -86,9 +92,8 @@ class LocalMassCompensatorWrapper(AbstractTrackProcessor):
         result = self.delegate.process(request_vector)
 
         if getattr(result, "fallback_to_fmu", False):
-            # 发生回退时，FMU自身物理方程保证质量守恒，挂起本补偿器并直通返回
-            for idx in self.audit_indices:
-                self.pending_error_pool[idx] = 0.0
+            # When control bypasses Python entirely to the plant FMU, retain any buffered
+            # pool mass cleanly in audit accounting rather than discarding it silently.
             return result
 
         # 3. 提取真实的计算结果：原始总流出量与新滞留量
@@ -115,28 +120,32 @@ class LocalMassCompensatorWrapper(AbstractTrackProcessor):
 
         new_invs = self._get_delegate_inventories()
 
-        # 4. === 漏桶算法核心 (多组分) ===
-        correction_flow_rates = {idx: 0.0 for idx in self.audit_indices}
+        # 4. === 漏桶算法核心 (多组分, 含物理非负钳位与严格池扣减守恒) ===
+        desired_corrections = {idx: 0.0 for idx in self.audit_indices}
         for idx in self.audit_indices:
             new_inv = new_invs.get(idx, 0.0)
             local_error = (total_inflow[idx] - total_outflow_raw[idx]) * dt - (
                 new_inv - self.last_inventory[idx]
             )
+            if idx == 0:
+                self.last_local_error_g = float(local_error)
+                self.max_abs_local_error_g = max(
+                    self.max_abs_local_error_g, abs(float(local_error))
+                )
             self.pending_error_pool[idx] += local_error
 
             if self.pending_error_pool[idx] > self.deadband_g:
                 excess = self.pending_error_pool[idx] - self.deadband_g
-                correction_flow_rates[idx] = excess / self.relaxation_time_h
+                desired_corrections[idx] = excess / self.relaxation_time_h
             elif self.pending_error_pool[idx] < -self.deadband_g:
                 excess = self.pending_error_pool[idx] + self.deadband_g
-                correction_flow_rates[idx] = excess / self.relaxation_time_h
+                desired_corrections[idx] = excess / self.relaxation_time_h
 
-            self.pending_error_pool[idx] -= correction_flow_rates[idx] * dt
             self.last_inventory[idx] = new_inv
 
-        # 5. 将补偿流量分配给输出端口
-        if result.outputs and any(abs(v) > 0.0 for v in correction_flow_rates.values()):
-            # 取指定的第一个 out_port 或者字典里的第一个 port
+        # 5. 将补偿流量分配给输出端口，并严格按“实际施加流量”扣减 pending_error_pool
+        applied_corrections = {idx: 0.0 for idx in self.audit_indices}
+        if result.outputs and any(abs(v) > 0.0 for v in desired_corrections.values()):
             main_out_port = (
                 self.out_ports[0] if self.out_ports else list(result.outputs.keys())[0]
             )
@@ -146,25 +155,37 @@ class LocalMassCompensatorWrapper(AbstractTrackProcessor):
                     new_val = list(val)
                     for idx in self.audit_indices:
                         if len(new_val) > idx:
-                            new_val[idx] = (
-                                float(new_val[idx]) + correction_flow_rates[idx]
-                            )
+                            raw_f = float(new_val[idx])
+                            cand = raw_f + desired_corrections[idx]
+                            if self.enforce_non_negative and cand < 0.0:
+                                cand = 0.0
+                            applied_corrections[idx] = cand - raw_f
+                            new_val[idx] = cand
                     result.outputs[main_out_port] = new_val
                 else:
                     if 0 in self.audit_indices:
-                        result.outputs[main_out_port] = (
-                            float(val) + correction_flow_rates[0]
-                        )
+                        raw_f = float(val)
+                        cand = raw_f + desired_corrections[0]
+                        if self.enforce_non_negative and cand < 0.0:
+                            cand = 0.0
+                        applied_corrections[0] = cand - raw_f
+                        result.outputs[main_out_port] = cand
 
-                # 收集日志
+                for idx in self.audit_indices:
+                    self.pending_error_pool[idx] -= applied_corrections[idx] * dt
+
                 corrections_log = ", ".join(
                     f"idx[{idx}]={corr:.4e}"
-                    for idx, corr in correction_flow_rates.items()
+                    for idx, corr in applied_corrections.items()
                     if abs(corr) > 0
                 )
-                logger.info(
-                    f"[{self.delegate.__class__.__name__}] 局部补偿激活: 端口={main_out_port}, 修正量=[{corrections_log}] g/h"
-                )
+                if corrections_log:
+                    logger.info(
+                        f"[{self.delegate.__class__.__name__}] 局部补偿激活: 端口={main_out_port}, 修正量=[{corrections_log}] g/h"
+                    )
+        else:
+            # No output ports available: preserve exact un-discharged balance in pending_error_pool
+            pass
 
         return result
 
@@ -181,12 +202,16 @@ class LocalMassCompensatorWrapper(AbstractTrackProcessor):
 
     def get_decay_rate(self) -> float:
         if hasattr(self.delegate, "get_decay_rate"):
-            return self.delegate.get_decay_rate()
+            val = float(self.delegate.get_decay_rate())
+            unit = str(getattr(self.delegate, "rate_time_unit", "h")).strip().lower()
+            return val * 3600.0 if unit in ("s", "sec", "second", "seconds") else val
         return 0.0
 
     def get_release_rate(self) -> float:
         if hasattr(self.delegate, "get_release_rate"):
-            return self.delegate.get_release_rate()
+            val = float(self.delegate.get_release_rate())
+            unit = str(getattr(self.delegate, "rate_time_unit", "h")).strip().lower()
+            return val * 3600.0 if unit in ("s", "sec", "second", "seconds") else val
         return 0.0
 
 
@@ -197,15 +222,62 @@ class ShadowFMUFallbackWrapper(AbstractTrackProcessor):
     当内部的 HighPrecisionProcessor 发生异常崩溃时，直接输出影子 FMU 的原生结果。
     """
 
-    def __init__(self, delegate: AbstractTrackProcessor):
+    def __init__(
+        self,
+        delegate: AbstractTrackProcessor,
+        time_base: str = "hour",
+        substeps: int = 8,
+        conserve_step_flux: bool = True,
+    ):
         self.delegate = delegate
+        self.time_base = str(time_base or "hour").strip().lower()
+        self.substeps = max(1, int(substeps))
+        self.conserve_step_flux = bool(conserve_step_flux)
         self.is_crashed = False
         self.fmu_instance = None
         self.fmu_model_description = None
         self.input_vars = {}
         self.output_vars = {}
+        self.degraded_steps: list[float] = []
+
+    def _read_shadow_inventory(self) -> float:
+        if self.fmu_instance and self.fmu_model_description is not None:
+            for var in self.fmu_model_description.modelVariables:
+                if var.name.endswith("inventory") or var.name.endswith("inventory[1]"):
+                    return float(self.fmu_instance.getReal([var.valueReference])[0])
+        return 0.0
+
+    def _read_shadow_rate(self, keywords: tuple[str, ...]) -> float:
+        """Read non-parameter, non-cumulative shadow FMU rate variable (in g/h)."""
+        if not (self.fmu_instance and self.fmu_model_description is not None):
+            return 0.0
+        total_rate = 0.0
+        for var in self.fmu_model_description.modelVariables:
+            variability = str(getattr(var, "variability", "") or "").lower()
+            if variability in ("parameter", "constant", "fixed", "tunable"):
+                continue
+            lname = var.name.lower()
+            if "cumulative" in lname or "cum_" in lname or "const" in lname:
+                continue
+            if any(kw in lname for kw in keywords):
+                try:
+                    total_rate += float(
+                        self.fmu_instance.getReal([var.valueReference])[0]
+                    )
+                except Exception:
+                    pass
+        return total_rate
 
     def initialize(self, context: TrackProcessorContext) -> None:
+        if "shadow_time_base" in context.config:
+            self.time_base = str(context.config["shadow_time_base"]).strip().lower()
+        elif "time_base" in context.config:
+            self.time_base = str(context.config["time_base"]).strip().lower()
+        if "shadow_substeps" in context.config:
+            self.substeps = max(1, int(context.config["shadow_substeps"]))
+        if "conserve_step_flux" in context.config:
+            self.conserve_step_flux = bool(context.config["conserve_step_flux"])
+
         try:
             self.delegate.initialize(context)
         except Exception as e:
@@ -240,17 +312,19 @@ class ShadowFMUFallbackWrapper(AbstractTrackProcessor):
                     self.output_vars[var.name] = var
 
             logger.info(
-                f"[{self.__class__.__name__}] Successfully loaded shadow FMU from {fmu_path}"
+                f"[{self.__class__.__name__}] Successfully loaded shadow FMU from {fmu_path} (time_base={self.time_base}, substeps={self.substeps})"
             )
         except Exception as e:
             logger.error(f"[{self.__class__.__name__}] Failed to load shadow FMU: {e}")
             self.fmu_instance = None
 
     def process(self, request_vector: UnifiedStateVector) -> TrackResult:
-        # 1. 独立步进影子 FMU (伴随式推演)
+        # 1. 独立步进影子 FMU (伴随式推演，含显式时基治理与内部子步精度控制)
+        prev_shadow_inv = self._read_shadow_inventory() if self.fmu_instance else 0.0
+        time_scale = 3600.0 if self.time_base == "second" else 1.0
+        dt_h = float(request_vector.dt_slow_h)
         if self.fmu_instance:
             try:
-                # 注入边界输入
                 vrs = []
                 vals = []
                 for name, value in request_vector.boundary_inputs.items():
@@ -268,12 +342,13 @@ class ShadowFMUFallbackWrapper(AbstractTrackProcessor):
                 if vrs:
                     self.fmu_instance.setReal(vrs, vals)
 
-                # 执行步进 (此处 CFEDR 模型内部方程的 time 实际上是小时，所以不能乘 3600)
-                current_time_s = float(request_vector.current_time_h)
-                dt_s = float(request_vector.dt_slow_h)
-                self.fmu_instance.doStep(
-                    currentCommunicationPoint=current_time_s, communicationStepSize=dt_s
-                )
+                t_start = float(request_vector.current_time_h) * time_scale
+                dt_sub = (dt_h * time_scale) / float(self.substeps)
+                for k in range(self.substeps):
+                    self.fmu_instance.doStep(
+                        currentCommunicationPoint=t_start + k * dt_sub,
+                        communicationStepSize=dt_sub,
+                    )
             except Exception as e:
                 logger.error(f"[{self.__class__.__name__}] Shadow FMU step failed: {e}")
 
@@ -283,14 +358,11 @@ class ShadowFMUFallbackWrapper(AbstractTrackProcessor):
                 result = self.delegate.process(request_vector)
 
                 # ==== 强制状态同步 (State Synchronization) ====
-                # 将高精度计算完毕后的连续状态（如 inventory）强行覆写回影子 FMU，
-                # 以彻底消除两者并行推演带来的状态漂移。
                 if self.fmu_instance:
                     try:
                         ai_inventory = self.delegate.get_mass_inventory()
                         inventory_vr = None
                         for var in self.fmu_model_description.modelVariables:
-                            # 模糊匹配寻找核心连续状态变量
                             if var.name.endswith("inventory") or var.name.endswith(
                                 "inventory[1]"
                             ):
@@ -319,7 +391,8 @@ class ShadowFMUFallbackWrapper(AbstractTrackProcessor):
                 )
                 self.is_crashed = True
 
-        # 3. 发生降级：提取并返回影子 FMU 的原生计算结果
+        # 3. 发生降级：提取影子 FMU 结果并执行步内守恒通量平均（消除显式欧拉 ZOH 质量漂移）
+        self.degraded_steps.append(float(request_vector.current_time_h))
         outputs = {}
         if self.fmu_instance:
             try:
@@ -337,7 +410,6 @@ class ShadowFMUFallbackWrapper(AbstractTrackProcessor):
                         else:
                             outputs[name] = val
 
-                    # Convert dicts of arrays back to lists
                     for k, v in list(outputs.items()):
                         if isinstance(v, dict):
                             max_idx = max(v.keys())
@@ -346,8 +418,59 @@ class ShadowFMUFallbackWrapper(AbstractTrackProcessor):
                                 arr[i - 1] = val
                             outputs[k] = arr
 
+                # Enforce exact ZOH step-averaged mass conservation over [t, t + dt_h]
+                if self.conserve_step_flux and dt_h > 0.0 and outputs:
+                    curr_shadow_inv = self._read_shadow_inventory()
+                    inflow_sum = 0.0
+                    for pname, pval in request_vector.boundary_inputs.items():
+                        if "cumulative" in pname.lower():
+                            continue
+                        if isinstance(pval, list) and pval:
+                            inflow_sum += float(pval[0])
+                        elif not isinstance(pval, list):
+                            inflow_sum += float(pval)
+
+                    decay_est = self.get_decay_rate()
+                    release_est = self.get_release_rate()
+                    conserved_total_out = max(
+                        0.0,
+                        inflow_sum
+                        - decay_est
+                        - release_est
+                        - (curr_shadow_inv - prev_shadow_inv) / dt_h,
+                    )
+                    flow_ports = [
+                        k
+                        for k in outputs.keys()
+                        if "cumulative" not in k.lower()
+                        and "decay" not in k.lower()
+                        and "inventory" not in k.lower()
+                    ]
+                    if len(flow_ports) == 1:
+                        kp = flow_ports[0]
+                        if isinstance(outputs[kp], list) and outputs[kp]:
+                            outputs[kp][0] = conserved_total_out
+                        else:
+                            outputs[kp] = conserved_total_out
+                    elif len(flow_ports) > 1:
+                        raw_sum = sum(
+                            (
+                                float(outputs[kp][0])
+                                if isinstance(outputs[kp], list) and outputs[kp]
+                                else float(outputs[kp])
+                            )
+                            for kp in flow_ports
+                        )
+                        if raw_sum > 1e-12:
+                            scale = conserved_total_out / raw_sum
+                            for kp in flow_ports:
+                                if isinstance(outputs[kp], list) and outputs[kp]:
+                                    outputs[kp][0] = float(outputs[kp][0]) * scale
+                                else:
+                                    outputs[kp] = float(outputs[kp]) * scale
+
                 logger.warning(
-                    f"[{self.__class__.__name__}] Formatted outputs: {list(outputs.keys())}"
+                    f"[{self.__class__.__name__}] Formatted degraded outputs: {list(outputs.keys())}"
                 )
             except Exception as e:
                 logger.error(
@@ -355,12 +478,9 @@ class ShadowFMUFallbackWrapper(AbstractTrackProcessor):
                 )
 
         logger.warning(
-            f"[{self.__class__.__name__}] Operating in fallback mode. Handing over to isolated Shadow FMU."
+            f"[{self.__class__.__name__}] Operating in state-continuous degraded fallback mode."
         )
-        # 注意：此处返回正常的 TrackResult（不带 fallback_to_fmu=True），
-        # 因为我们自己算出了原生结果，将其冒充正常结果交给主链，
-        # 外层的 Compensator 可以继续对状态跳变进行平滑和补偿。
-        return TrackResult(outputs=outputs)
+        return TrackResult(outputs=outputs, degraded=True)
 
     def finalize(self) -> None:
         try:
@@ -400,17 +520,33 @@ class ShadowFMUFallbackWrapper(AbstractTrackProcessor):
     def get_decay_rate(self) -> float:
         try:
             if not self.is_crashed and hasattr(self.delegate, "get_decay_rate"):
-                return self.delegate.get_decay_rate()
+                val = float(self.delegate.get_decay_rate())
+                unit = (
+                    str(getattr(self.delegate, "rate_time_unit", "h")).strip().lower()
+                )
+                return (
+                    val * 3600.0 if unit in ("s", "sec", "second", "seconds") else val
+                )
         except Exception:
             pass
+        if self.is_crashed:
+            return self._read_shadow_rate(("decay_rate", "tritium_decay", "decay_loss"))
         return 0.0
 
     def get_release_rate(self) -> float:
         try:
             if not self.is_crashed and hasattr(self.delegate, "get_release_rate"):
-                return self.delegate.get_release_rate()
+                val = float(self.delegate.get_release_rate())
+                unit = (
+                    str(getattr(self.delegate, "rate_time_unit", "h")).strip().lower()
+                )
+                return (
+                    val * 3600.0 if unit in ("s", "sec", "second", "seconds") else val
+                )
         except Exception:
             pass
+        if self.is_crashed:
+            return self._read_shadow_rate(("release_rate", "env_release", "leak_rate"))
         return 0.0
 
 
@@ -426,9 +562,11 @@ class RuntimeTimeScaleCoordinatorWrapper(AbstractTrackProcessor):
         self,
         delegate: AbstractTrackProcessor,
         component_step_size_h: float,
+        clamp_non_negative: bool = True,
     ):
         self.delegate = delegate
         self.component_step_size_h = max(float(component_step_size_h), 1e-12)
+        self.clamp_non_negative = bool(clamp_non_negative)
         self.output_template = {}
 
         # 场景一状态
@@ -442,6 +580,7 @@ class RuntimeTimeScaleCoordinatorWrapper(AbstractTrackProcessor):
         self.current_outputs: dict | None = None
         self.last_output_time_h: float | None = None
         self.current_output_time_h: float | None = None
+        self.is_degraded: bool = False
 
     def initialize(self, context: TrackProcessorContext) -> None:
         self.delegate.initialize(context)
@@ -481,10 +620,11 @@ class RuntimeTimeScaleCoordinatorWrapper(AbstractTrackProcessor):
 
         accumulated_out = {}
         total_accumulated_h = 0.0
+        any_degraded = False
 
         # Main sub-steps at component step size
         for i in range(1, m + 1):
-            fraction = float(i) / m
+            fraction = min((i * dt_comp_h) / dt_slow_h, 1.0)
             interp_inputs = {}
             for k, v in current_inputs.items():
                 last_v = self.last_inputs.get(k, v)
@@ -508,6 +648,8 @@ class RuntimeTimeScaleCoordinatorWrapper(AbstractTrackProcessor):
             )
 
             res = self.delegate.process(sub_req)
+            if getattr(res, "degraded", False):
+                any_degraded = True
             if getattr(res, "fallback_to_fmu", False):
                 self.last_inputs = current_inputs
                 return res
@@ -544,6 +686,8 @@ class RuntimeTimeScaleCoordinatorWrapper(AbstractTrackProcessor):
             )
 
             res = self.delegate.process(sub_req)
+            if getattr(res, "degraded", False):
+                any_degraded = True
             if not getattr(res, "fallback_to_fmu", False):
                 for k, v in res.outputs.items():
                     if k not in accumulated_out:
@@ -567,7 +711,7 @@ class RuntimeTimeScaleCoordinatorWrapper(AbstractTrackProcessor):
             else:
                 avg_outputs[k] = v / effective_dt
 
-        return TrackResult(outputs=avg_outputs)
+        return TrackResult(outputs=avg_outputs, degraded=any_degraded)
 
     def _process_main_fast_comp_slow(
         self, request_vector: UnifiedStateVector
@@ -619,6 +763,8 @@ class RuntimeTimeScaleCoordinatorWrapper(AbstractTrackProcessor):
             )
 
             res = self.delegate.process(sub_req)
+            if getattr(res, "degraded", False):
+                self.is_degraded = True
             if getattr(res, "fallback_to_fmu", False):
                 return res
 
@@ -644,7 +790,7 @@ class RuntimeTimeScaleCoordinatorWrapper(AbstractTrackProcessor):
                 k: (list(v) if isinstance(v, list) else v)
                 for k, v in self.output_template.items()
             }
-            return TrackResult(outputs=empty_out)
+            return TrackResult(outputs=empty_out, degraded=self.is_degraded)
 
         if (
             self.current_output_time_h is None
@@ -661,14 +807,18 @@ class RuntimeTimeScaleCoordinatorWrapper(AbstractTrackProcessor):
         for k, v in self.current_outputs.items():
             last_v = self.last_outputs.get(k, v) if self.last_outputs else v
             if isinstance(v, list):
-                interp_outputs[k] = [
+                vals = [
                     last_val + fraction * (curr_val - last_val)
                     for last_val, curr_val in zip(last_v, v)
                 ]
+                interp_outputs[k] = (
+                    [max(0.0, x) for x in vals] if self.clamp_non_negative else vals
+                )
             else:
-                interp_outputs[k] = last_v + fraction * (v - last_v)
+                val = last_v + fraction * (v - last_v)
+                interp_outputs[k] = max(0.0, val) if self.clamp_non_negative else val
 
-        return TrackResult(outputs=interp_outputs)
+        return TrackResult(outputs=interp_outputs, degraded=self.is_degraded)
 
     def finalize(self) -> None:
         self.delegate.finalize()
@@ -692,10 +842,14 @@ class RuntimeTimeScaleCoordinatorWrapper(AbstractTrackProcessor):
 
     def get_decay_rate(self) -> float:
         if hasattr(self.delegate, "get_decay_rate"):
-            return self.delegate.get_decay_rate()
+            val = float(self.delegate.get_decay_rate())
+            unit = str(getattr(self.delegate, "rate_time_unit", "h")).strip().lower()
+            return val * 3600.0 if unit in ("s", "sec", "second", "seconds") else val
         return 0.0
 
     def get_release_rate(self) -> float:
         if hasattr(self.delegate, "get_release_rate"):
-            return self.delegate.get_release_rate()
+            val = float(self.delegate.get_release_rate())
+            unit = str(getattr(self.delegate, "rate_time_unit", "h")).strip().lower()
+            return val * 3600.0 if unit in ("s", "sec", "second", "seconds") else val
         return 0.0
