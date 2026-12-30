@@ -19,21 +19,21 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-          cache: 'pip'
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip setuptools wheel
-          pip install -r requirements.txt pytest
-          pip install -e . --no-deps
+          python -m venv "${RUNNER_TEMP}/venv_ci"
+          "${RUNNER_TEMP}/venv_ci/bin/python" -m pip install --upgrade pip setuptools wheel
+          "${RUNNER_TEMP}/venv_ci/bin/python" -m pip install -r requirements.txt pytest
+          "${RUNNER_TEMP}/venv_ci/bin/python" -m pip install -e . --no-deps
 
       - name: Run Core Regression & Unit Tests (build_test)
         run: |
-          pytest -v -m build_test test
+          "${RUNNER_TEMP}/venv_ci/bin/python" -m pytest -v -m build_test test
 
       - name: Validate & Compile All 12 V2 Industrial Examples
         run: |
-          pytest test/test_example_runner.py -v
+          "${RUNNER_TEMP}/venv_ci/bin/python" -m pytest test/test_example_runner.py -v
 
   container-physics-simulation:
     name: 2. Container Multi-Physics Environment Validation
